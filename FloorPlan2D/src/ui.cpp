@@ -108,15 +108,17 @@ void UIManager::layout(int windowWidth, int windowHeight) {
     // --- Topbar Layout: y in [windowHeight - TOPBAR_HEIGHT, windowHeight] ---
     int topY = windowHeight - TOPBAR_HEIGHT + 10;
     int topBtnH = TOPBAR_HEIGHT - 20; // 32px
-    int topBtnW = 76;
-    int gap = 10;
+    int topBtnW = 68;
+    int gap = 8;
 
-    int startX = 190;
+    int startX = 172;
     m_topButtons.push_back(UIButton(BTN_UNDO,  "Undo",  Rect(startX + (topBtnW + gap) * 0, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
     m_topButtons.push_back(UIButton(BTN_REDO,  "Redo",  Rect(startX + (topBtnW + gap) * 1, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
     m_topButtons.push_back(UIButton(BTN_GRID,  "Grid",  Rect(startX + (topBtnW + gap) * 2, topY, topBtnW, topBtnH), true,  UI_ACCENT_GREEN));
     m_topButtons.push_back(UIButton(BTN_CLIP,  "Clip",  Rect(startX + (topBtnW + gap) * 3, topY, topBtnW, topBtnH), true,  UI_ACCENT_AMBER));
-    m_topButtons.push_back(UIButton(BTN_RESET, "Reset", Rect(startX + (topBtnW + gap) * 4, topY, topBtnW, topBtnH), false, UI_ACCENT_RED));
+    m_topButtons.push_back(UIButton(BTN_SAVE,  "Save",  Rect(startX + (topBtnW + gap) * 4, topY, topBtnW, topBtnH), false, UI_ACCENT_GREEN));
+    m_topButtons.push_back(UIButton(BTN_LOAD,  "Load",  Rect(startX + (topBtnW + gap) * 5, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
+    m_topButtons.push_back(UIButton(BTN_RESET, "Reset", Rect(startX + (topBtnW + gap) * 6, topY, topBtnW, topBtnH), false, UI_ACCENT_RED));
 
     // --- Bottom Toolbar Layout: y in [0, BOTTOMBAR_HEIGHT] ---
     int botY = 12;
@@ -204,6 +206,23 @@ std::string UIManager::getFurnitureName(FurnitureType type) const {
     }
 }
 
+std::string UIManager::getShortcutHint(const AppState& state) const {
+    if (state.selectedType != SEL_NONE) {
+        return "Drag/Arrows: Move | Q/E: Rotate | +/-: Scale | F: Flip | Del: Delete | Z/Y: Undo/Redo";
+    }
+    switch (state.activeTool) {
+        case TOOL_ROOM:      return "Drag to draw 4-wall room | D: Dimension | M: Sample | Z/Y: Undo/Redo";
+        case TOOL_WALL:      return "Drag or click 2 points to draw wall | Right-click: Cancel | G: Grid | S: Snap";
+        case TOOL_DOOR:      return "Click near a wall to snap Door + Midpoint arc | Select + F to flip swing";
+        case TOOL_WINDOW:    return "Click near a wall to snap Blue Window | D: Dimension | C: Clip";
+        case TOOL_CLOSET:    return "Click to place | Tab/Right-click: Closet / Round Table / Oval Table";
+        case TOOL_FILL:      return "Pick a pastel color on Palette, then click inside a closed room (Flood Fill BFS)";
+        case TOOL_SELECT:    return "Click any Wall/Door/Window/Furniture to select & transform (Q/E, +/-, F, Del)";
+        case TOOL_CLIP_EDIT: return "Drag rectangle for Clipping Window | H: Toggle Ghost | C: Clip OFF";
+        default:             return "1-7: Tools | G: Grid | C: Clip | D: Dimension | M: Sample | P: Save | L: Load";
+    }
+}
+
 void UIManager::render(const AppState& state, int windowWidth, int windowHeight) const {
     // Topbar background & bottom border
     Rect topBar(0, windowHeight - TOPBAR_HEIGHT, windowWidth, TOPBAR_HEIGHT);
@@ -241,12 +260,27 @@ void UIManager::render(const AppState& state, int windowWidth, int windowHeight)
                       state.statusMessage.c_str());
     }
     int hudW = measureTextWidth(hudBuf, GLUT_BITMAP_HELVETICA_12);
-    float hudX = static_cast<float>(windowWidth - hudW - 18);
-    if (hudX < 625.0f) {
-        hudX = 625.0f;
+    float hudX = static_cast<float>(windowWidth - hudW - 16);
+    if (hudX < 706.0f) {
+        hudX = 706.0f;
     }
     drawText(hudX, static_cast<float>(windowHeight - TOPBAR_HEIGHT + 21),
              hudBuf, UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_12);
+
+    // Slim Status Bar right above Bottom Toolbar
+    Rect statusBar(0, BOTTOMBAR_HEIGHT, windowWidth, 22);
+    drawRectFilledGL(statusBar, Color(241, 245, 249));
+    drawRectBorderGL(Rect(0, BOTTOMBAR_HEIGHT + 21, windowWidth, 1), Color(203, 213, 225));
+    drawText(14.0f, static_cast<float>(BOTTOMBAR_HEIGHT + 6),
+             state.statusMessage, Colors::BLACK, GLUT_BITMAP_HELVETICA_10);
+
+    std::string hint = getShortcutHint(state);
+    int hintW = measureTextWidth(hint, GLUT_BITMAP_HELVETICA_10);
+    float hintX = static_cast<float>(windowWidth - hintW - 14);
+    if (hintX > 420.0f) {
+        drawText(hintX, static_cast<float>(BOTTOMBAR_HEIGHT + 6),
+                 hint, Color(71, 85, 105), GLUT_BITMAP_HELVETICA_10);
+    }
 
     // Bottom Toolbar background & top border
     Rect bottomBar(0, 0, windowWidth, BOTTOMBAR_HEIGHT);
@@ -349,8 +383,10 @@ bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonI
     switch (outClickedId) {
         case BTN_UNDO:
         case BTN_REDO:
+        case BTN_SAVE:
+        case BTN_LOAD:
         case BTN_RESET:
-            // Handled by main.cpp with HistoryManager
+            // Handled by main.cpp with HistoryManager / IO Manager
             break;
         case BTN_GRID:
             state.showGrid = !state.showGrid;

@@ -14,6 +14,8 @@ enum UIButtonId {
     BTN_REDO,
     BTN_GRID,
     BTN_CLIP,
+    BTN_SAVE,
+    BTN_LOAD,
     BTN_RESET,
     // Bottom toolbar buttons
     BTN_ROOM,
@@ -81,6 +83,7 @@ private:
     bool isButtonActive(const UIButton& btn, const AppState& state) const;
     std::string getToolName(ToolMode tool) const;
     std::string getFurnitureName(FurnitureType type) const;
+    std::string getShortcutHint(const AppState& state) const;
 
     std::vector<UIButton> m_topButtons;
     std::vector<UIButton> m_bottomButtons;

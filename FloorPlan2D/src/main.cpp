@@ -266,26 +266,53 @@ static void deleteSelected() {
     clearSelection();
 }
 
+static const char* DEFAULT_SAVE_FILE = "floorplan_save.txt";
+
 // ============================================================================
 // Interactive 2D Transformations on Selected Object (TV2)
 // ============================================================================
+static void applyMatrixToAttachedOpenings(int wallId, const Matrix3x3& M, bool flipDoor = false) {
+    if (wallId <= 0) return;
+    for (size_t i = 0; i < g_state.doors.size(); ++i) {
+        if (g_state.doors[i].wallId == wallId) {
+            transformDoor(g_state.doors[i], M, flipDoor);
+        }
+    }
+    for (size_t i = 0; i < g_state.windows.size(); ++i) {
+        if (g_state.windows[i].wallId == wallId) {
+            transformWindow(g_state.windows[i], M);
+        }
+    }
+}
+
+static bool isWithinCanvasBounds(const Point2D& p) {
+    Rect r = g_canvas.getCanvasRegion();
+    return p.x >= r.x + 4 && p.x <= r.x + r.w - 4 &&
+           p.y >= r.y + 26 && p.y <= r.y + r.h - 4;
+}
+
 static void translateSelected(double tx, double ty, bool recordHistory) {
     if (g_state.selectedType == SEL_NONE) return;
-    if (recordHistory) {
-        g_history.pushSnapshot(g_state);
-    }
     Matrix3x3 M = makeTranslation(tx, ty);
 
     if (g_state.selectedType == SEL_WALL) {
         for (size_t i = 0; i < g_state.walls.size(); ++i) {
             if (g_state.walls[i].id == g_state.selectedId) {
+                Point2D np1 = applyMatrix(M, g_state.walls[i].p1);
+                Point2D np2 = applyMatrix(M, g_state.walls[i].p2);
+                if (!isWithinCanvasBounds(np1) && !isWithinCanvasBounds(np2)) return;
+                if (recordHistory) g_history.pushSnapshot(g_state);
                 transformWall(g_state.walls[i], M);
+                applyMatrixToAttachedOpenings(g_state.walls[i].id, M, false);
                 break;
             }
         }
     } else if (g_state.selectedType == SEL_DOOR) {
         for (size_t i = 0; i < g_state.doors.size(); ++i) {
             if (g_state.doors[i].id == g_state.selectedId) {
+                Point2D nh = applyMatrix(M, g_state.doors[i].hinge);
+                if (!isWithinCanvasBounds(nh)) return;
+                if (recordHistory) g_history.pushSnapshot(g_state);
                 transformDoor(g_state.doors[i], M, false);
                 break;
             }
@@ -293,6 +320,10 @@ static void translateSelected(double tx, double ty, bool recordHistory) {
     } else if (g_state.selectedType == SEL_WINDOW) {
         for (size_t i = 0; i < g_state.windows.size(); ++i) {
             if (g_state.windows[i].id == g_state.selectedId) {
+                Point2D np1 = applyMatrix(M, g_state.windows[i].p1);
+                Point2D np2 = applyMatrix(M, g_state.windows[i].p2);
+                if (!isWithinCanvasBounds(np1) && !isWithinCanvasBounds(np2)) return;
+                if (recordHistory) g_history.pushSnapshot(g_state);
                 transformWindow(g_state.windows[i], M);
                 break;
             }
@@ -300,6 +331,9 @@ static void translateSelected(double tx, double ty, bool recordHistory) {
     } else if (g_state.selectedType == SEL_FURNITURE) {
         for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
             if (g_state.furnitures[i].id == g_state.selectedId) {
+                Point2D nc = applyMatrix(M, g_state.furnitures[i].center);
+                if (!isWithinCanvasBounds(nc)) return;
+                if (recordHistory) g_history.pushSnapshot(g_state);
                 transformFurniture(g_state.furnitures[i], M, 0.0, 1.0, 1.0);
                 break;
             }
@@ -315,8 +349,10 @@ static void rotateSelected(double angleDeg) {
         for (size_t i = 0; i < g_state.walls.size(); ++i) {
             if (g_state.walls[i].id == g_state.selectedId) {
                 Point2D c = getWallCenter(g_state.walls[i]);
-                transformWall(g_state.walls[i], makeRotationAround(angleDeg, c));
-                g_state.statusMessage = "Rotated Wall around center";
+                Matrix3x3 M = makeRotationAround(angleDeg, c);
+                transformWall(g_state.walls[i], M);
+                applyMatrixToAttachedOpenings(g_state.walls[i].id, M, false);
+                g_state.statusMessage = "Rotated Wall (+ attached openings) around center";
                 break;
             }
         }
@@ -360,7 +396,9 @@ static void scaleSelected(double factor) {
                 if ((factor < 1.0 && curLen < 20.0) || (factor > 1.0 && curLen > 1000.0)) return;
                 g_history.pushSnapshot(g_state);
                 Point2D c = getWallCenter(g_state.walls[i]);
-                transformWall(g_state.walls[i], makeScaleAround(factor, factor, c));
+                Matrix3x3 M = makeScaleAround(factor, factor, c);
+                transformWall(g_state.walls[i], M);
+                applyMatrixToAttachedOpenings(g_state.walls[i].id, M, false);
                 g_state.statusMessage = (factor > 1.0) ? "Scaled Wall UP" : "Scaled Wall DOWN";
                 break;
             }
@@ -423,6 +461,7 @@ static void reflectSelected() {
                 Point2D c = getWallCenter(g_state.walls[i]);
                 Matrix3x3 M = makeReflectionLine(c, Point2D(c.x, c.y + 100.0));
                 transformWall(g_state.walls[i], M);
+                applyMatrixToAttachedOpenings(g_state.walls[i].id, M, true);
                 g_state.statusMessage = "Reflected Wall across vertical axis";
                 break;
             }
@@ -653,16 +692,24 @@ static void loadSampleApartment(bool recordHistory = false) {
     g_state.clipWindow.ymax = 584;
 
     // Outer perimeter walls (720 x 480 px -> 36.0m x 24.0m at 20px/m)
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(220, 164), Point2D(940, 164), 6)); // Bottom
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(940, 164), Point2D(940, 644), 6)); // Right
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(940, 644), Point2D(220, 644), 6)); // Top
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(220, 644), Point2D(220, 164), 6)); // Left
+    int wBottom = g_state.nextEntityId++;
+    int wRight  = g_state.nextEntityId++;
+    int wTop    = g_state.nextEntityId++;
+    int wLeft   = g_state.nextEntityId++;
+    g_state.walls.push_back(Wall(wBottom, Point2D(220, 164), Point2D(940, 164), 6)); // Bottom
+    g_state.walls.push_back(Wall(wRight,  Point2D(940, 164), Point2D(940, 644), 6)); // Right
+    g_state.walls.push_back(Wall(wTop,    Point2D(940, 644), Point2D(220, 644), 6)); // Top
+    g_state.walls.push_back(Wall(wLeft,   Point2D(220, 644), Point2D(220, 164), 6)); // Left
 
     // Interior partitions forming 5 closed rooms
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(220, 404), Point2D(940, 404), 5)); // Mid horizontal
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(500, 404), Point2D(500, 644), 5)); // Bedroom1 | WC
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(660, 404), Point2D(660, 644), 5)); // WC | Kitchen
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(620, 164), Point2D(620, 404), 5)); // Living | Study
+    int wMidHoriz = g_state.nextEntityId++;
+    int wBedWC    = g_state.nextEntityId++;
+    int wWCKitch  = g_state.nextEntityId++;
+    int wLivStudy = g_state.nextEntityId++;
+    g_state.walls.push_back(Wall(wMidHoriz, Point2D(220, 404), Point2D(940, 404), 5)); // Mid horizontal
+    g_state.walls.push_back(Wall(wBedWC,    Point2D(500, 404), Point2D(500, 644), 5)); // Bedroom1 | WC
+    g_state.walls.push_back(Wall(wWCKitch,  Point2D(660, 404), Point2D(660, 644), 5)); // WC | Kitchen
+    g_state.walls.push_back(Wall(wLivStudy, Point2D(620, 164), Point2D(620, 404), 5)); // Living | Study
 
     // Room Labels
     g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Living Room", Point2D(420, 210)));
@@ -672,10 +719,11 @@ static void loadSampleApartment(bool recordHistory = false) {
     g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Study",       Point2D(760, 210)));
     g_state.nextRoomNumber = 6;
 
-    // Doors (Orange + Midpoint 1/4 swing arc)
-    auto addDoor = [&](Point2D hinge, Point2D endPt, int swingDir) {
+    // Doors (Orange + Midpoint 1/4 swing arc, linked to host wallId)
+    auto addDoor = [&](int hostWallId, Point2D hinge, Point2D endPt, int swingDir) {
         Door d;
         d.id       = g_state.nextEntityId++;
+        d.wallId   = hostWallId;
         d.hinge    = hinge;
         d.endPoint = endPt;
         d.radius   = pointDist(hinge, endPt);
@@ -687,16 +735,17 @@ static void loadSampleApartment(bool recordHistory = false) {
         g_state.doors.push_back(d);
     };
 
-    addDoor(Point2D(280, 164), Point2D(340, 164),  1); // Main entrance
-    addDoor(Point2D(400, 404), Point2D(456, 404),  1); // Bedroom 1
-    addDoor(Point2D(540, 404), Point2D(592, 404),  1); // WC
-    addDoor(Point2D(700, 404), Point2D(756, 404),  1); // Kitchen
-    addDoor(Point2D(620, 254), Point2D(620, 310), -1); // Study (opens right into Study)
+    addDoor(wBottom,   Point2D(280, 164), Point2D(340, 164),  1); // Main entrance
+    addDoor(wMidHoriz, Point2D(400, 404), Point2D(456, 404),  1); // Bedroom 1
+    addDoor(wMidHoriz, Point2D(540, 404), Point2D(592, 404),  1); // WC
+    addDoor(wMidHoriz, Point2D(700, 404), Point2D(756, 404),  1); // Kitchen
+    addDoor(wLivStudy, Point2D(620, 254), Point2D(620, 310), -1); // Study (opens right into Study)
 
-    // Windows (Blue)
-    auto addWin = [&](Point2D p1, Point2D p2) {
+    // Windows (Blue, linked to host wallId)
+    auto addWin = [&](int hostWallId, Point2D p1, Point2D p2) {
         WindowOpening w;
         w.id        = g_state.nextEntityId++;
+        w.wallId    = hostWallId;
         w.p1        = p1;
         w.p2        = p2;
         w.thickness = 6;
@@ -704,10 +753,10 @@ static void loadSampleApartment(bool recordHistory = false) {
         g_state.windows.push_back(w);
     };
 
-    addWin(Point2D(420, 164), Point2D(560, 164)); // Living front
-    addWin(Point2D(280, 644), Point2D(420, 644)); // Bedroom 1 top
-    addWin(Point2D(740, 644), Point2D(880, 644)); // Kitchen top
-    addWin(Point2D(940, 224), Point2D(940, 344)); // Study right
+    addWin(wBottom, Point2D(420, 164), Point2D(560, 164)); // Living front
+    addWin(wTop,    Point2D(280, 644), Point2D(420, 644)); // Bedroom 1 top
+    addWin(wTop,    Point2D(740, 644), Point2D(880, 644)); // Kitchen top
+    addWin(wRight,  Point2D(940, 224), Point2D(940, 344)); // Study right
 
     // Furniture (Closet + Round Table + Oval Dining Table + Oval Sink)
     Furniture sofa;
@@ -816,10 +865,11 @@ static void drawStructuralBoundariesForFill() {
     }
     for (size_t i = 0; i < g_state.doors.size(); ++i) {
         const Door& d = g_state.doors[i];
+        // Use thickness 6 to seal wall-door junctions completely for Flood Fill
         drawThickLineBresenham(g_canvas,
                                toPixel(d.hinge.x), toPixel(d.hinge.y),
                                toPixel(d.endPoint.x), toPixel(d.endPoint.y),
-                               4, d.color);
+                               6, d.color);
     }
 }
 
@@ -986,13 +1036,22 @@ static void display() {
     // Layer 1: Clear PixelBuffer
     g_canvas.clearCanvas(Colors::CANVAS_BG);
 
-    // Layer 2 & 3: Flood Fill when Clipping is OFF
-    if (!g_state.clipWindow.enabled) {
-        drawStructuralBoundariesForFill();
-        for (size_t i = 0; i < g_state.roomSeeds.size(); ++i) {
-            const RoomSeed& seed = g_state.roomSeeds[i];
-            floodFillQueue(g_canvas, seed.x, seed.y, seed.fillColor);
-        }
+    // Layer 2 & 3: Seal structural boundaries and run non-recursive Flood Fill
+    drawStructuralBoundariesForFill();
+    for (size_t i = 0; i < g_state.roomSeeds.size(); ++i) {
+        const RoomSeed& seed = g_state.roomSeeds[i];
+        floodFillQueue(g_canvas, seed.x, seed.y, seed.fillColor);
+    }
+
+    // If Clipping Window is active, mask room fills outside the clip region cleanly
+    if (g_state.clipWindow.enabled) {
+        Rect clipRect(
+            g_state.clipWindow.xmin,
+            g_state.clipWindow.ymin,
+            g_state.clipWindow.xmax - g_state.clipWindow.xmin,
+            g_state.clipWindow.ymax - g_state.clipWindow.ymin
+        );
+        g_canvas.maskOutsideRect(clipRect, Colors::CANVAS_BG);
     }
 
     // Layer 4: Grid on unfilled background
@@ -1115,6 +1174,33 @@ static void performRedo() {
     }
 }
 
+static void performSave() {
+    if (saveFloorPlan(DEFAULT_SAVE_FILE, g_state)) {
+        g_state.statusMessage = std::string("Saved floorplan to ") + DEFAULT_SAVE_FILE;
+    } else {
+        g_state.statusMessage = std::string("Failed to save ") + DEFAULT_SAVE_FILE;
+    }
+}
+
+static void performLoad() {
+    AppState temp = g_state;
+    if (loadFloorPlan(DEFAULT_SAVE_FILE, temp)) {
+        g_history.pushSnapshot(g_state);
+        g_state.walls          = temp.walls;
+        g_state.doors          = temp.doors;
+        g_state.windows        = temp.windows;
+        g_state.furnitures     = temp.furnitures;
+        g_state.roomSeeds      = temp.roomSeeds;
+        g_state.roomLabels     = temp.roomLabels;
+        g_state.nextEntityId   = temp.nextEntityId;
+        g_state.nextRoomNumber = temp.nextRoomNumber;
+        clearSelection();
+        g_state.statusMessage  = std::string("Loaded floorplan from ") + DEFAULT_SAVE_FILE;
+    } else {
+        g_state.statusMessage = std::string("File not found: ") + DEFAULT_SAVE_FILE + " (Save first!)";
+    }
+}
+
 static void performReset() {
     g_history.pushSnapshot(g_state);
     g_state.walls.clear();
@@ -1173,6 +1259,10 @@ static void mouse(int button, int state, int x, int y) {
                     performUndo();
                 } else if (clickedId == BTN_REDO) {
                     performRedo();
+                } else if (clickedId == BTN_SAVE) {
+                    performSave();
+                } else if (clickedId == BTN_LOAD) {
+                    performLoad();
                 } else if (clickedId == BTN_RESET) {
                     performReset();
                 }
@@ -1386,6 +1476,18 @@ static void keyboard(unsigned char key, int x, int y) {
         case 'y':
         case 'Y':
             performRedo();
+            break;
+
+        case 19:  // Ctrl+S
+        case 'p':
+        case 'P':
+            performSave();
+            break;
+
+        case 15:  // Ctrl+O
+        case 'l':
+        case 'L':
+            performLoad();
             break;
 
         case 9: // Tab -> cycle furniture type

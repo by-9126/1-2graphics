@@ -46,6 +46,12 @@ private:
     std::vector<StateSnapshot> m_redoStack;
 };
 
+// ============================================================================
+// Floor Plan Text File Persistence (floorplan_save.txt)
+// ============================================================================
+bool saveFloorPlan(const std::string& filePath, const AppState& state);
+bool loadFloorPlan(const std::string& filePath, AppState& state);
+
 } // namespace fp2d
 
 #endif // FLOORPLAN2D_IO_MANAGER_H

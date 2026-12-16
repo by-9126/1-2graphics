@@ -114,6 +114,35 @@ void Canvas::drawCrosshair(int cx, int cy, int halfSize, const Color& color) {
     }
 }
 
+void Canvas::maskOutsideRect(const Rect& keepRect, const Color& bgColor) {
+    Rect region = getCanvasRegion();
+    int rMinX = region.x;
+    int rMaxX = region.x + region.w;
+    int rMinY = region.y;
+    int rMaxY = region.y + region.h;
+
+    int kMinX = keepRect.x;
+    int kMaxX = keepRect.x + keepRect.w;
+    int kMinY = keepRect.y;
+    int kMaxY = keepRect.y + keepRect.h;
+
+    for (int y = rMinY; y < rMaxY; ++y) {
+        size_t rowOffset = static_cast<size_t>(y) * static_cast<size_t>(m_width);
+        if (y < kMinY || y > kMaxY) {
+            for (int x = rMinX; x < rMaxX; ++x) {
+                m_buffer[rowOffset + static_cast<size_t>(x)] = bgColor;
+            }
+        } else {
+            for (int x = rMinX; x < std::min(kMinX, rMaxX); ++x) {
+                m_buffer[rowOffset + static_cast<size_t>(x)] = bgColor;
+            }
+            for (int x = std::max(kMaxX + 1, rMinX); x < rMaxX; ++x) {
+                m_buffer[rowOffset + static_cast<size_t>(x)] = bgColor;
+            }
+        }
+    }
+}
+
 void Canvas::render() const {
     if (m_buffer.empty()) {
         return;

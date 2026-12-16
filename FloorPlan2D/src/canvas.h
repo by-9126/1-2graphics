@@ -31,6 +31,7 @@ public:
     void drawGrid(int gridSize, const Color& minorColor, const Color& majorColor,
                   bool onlyOnBg = false, const Color& bgColor = Colors::CANVAS_BG);
     void drawCrosshair(int cx, int cy, int halfSize, const Color& color);
+    void maskOutsideRect(const Rect& keepRect, const Color& bgColor);
 
     // Flush the software PixelBuffer to OpenGL framebuffer via glDrawPixels
     void render() const;
