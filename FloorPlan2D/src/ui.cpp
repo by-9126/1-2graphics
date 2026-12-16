@@ -96,22 +96,22 @@ void drawButton(const UIButton& btn, bool isActive, bool isHovered) {
 }
 
 UIManager::UIManager()
-    : m_hoveredId(BTN_NONE) {
+    : m_hoveredId(BTN_NONE), m_hoveredSwatchIndex(-1) {
     layout(WINDOW_WIDTH, WINDOW_HEIGHT);
 }
 
 void UIManager::layout(int windowWidth, int windowHeight) {
     m_topButtons.clear();
     m_bottomButtons.clear();
+    m_paletteSwatches.clear();
 
     // --- Topbar Layout: y in [windowHeight - TOPBAR_HEIGHT, windowHeight] ---
     int topY = windowHeight - TOPBAR_HEIGHT + 10;
     int topBtnH = TOPBAR_HEIGHT - 20; // 32px
-    int topBtnW = 78;
+    int topBtnW = 76;
     int gap = 10;
 
-    // Place Topbar action buttons starting after the app title on the left
-    int startX = 210;
+    int startX = 190;
     m_topButtons.push_back(UIButton(BTN_UNDO,  "Undo",  Rect(startX + (topBtnW + gap) * 0, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
     m_topButtons.push_back(UIButton(BTN_REDO,  "Redo",  Rect(startX + (topBtnW + gap) * 1, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
     m_topButtons.push_back(UIButton(BTN_GRID,  "Grid",  Rect(startX + (topBtnW + gap) * 2, topY, topBtnW, topBtnH), true,  UI_ACCENT_GREEN));
@@ -121,14 +121,9 @@ void UIManager::layout(int windowWidth, int windowHeight) {
     // --- Bottom Toolbar Layout: y in [0, BOTTOMBAR_HEIGHT] ---
     int botY = 12;
     int botBtnH = BOTTOMBAR_HEIGHT - 24; // 40px
-    int botBtnW = 96;
-    int botGap = 12;
-    int numBotBtns = 8;
-    int totalBotW = numBotBtns * botBtnW + (numBotBtns - 1) * botGap;
-    int botStartX = (windowWidth - totalBotW) / 2;
-    if (botStartX < 16) {
-        botStartX = 16;
-    }
+    int botBtnW = 88;
+    int botGap = 8;
+    int botStartX = 20;
 
     m_bottomButtons.push_back(UIButton(BTN_ROOM,      "Room",        Rect(botStartX + (botBtnW + botGap) * 0, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
     m_bottomButtons.push_back(UIButton(BTN_WALL,      "Draw wall",   Rect(botStartX + (botBtnW + botGap) * 1, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
@@ -138,6 +133,35 @@ void UIManager::layout(int windowWidth, int windowHeight) {
     m_bottomButtons.push_back(UIButton(BTN_DIMENSION, "Dimension",   Rect(botStartX + (botBtnW + botGap) * 5, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
     m_bottomButtons.push_back(UIButton(BTN_FILL,      "Fill",        Rect(botStartX + (botBtnW + botGap) * 6, botY, botBtnW, botBtnH), true, UI_ACCENT_AMBER));
     m_bottomButtons.push_back(UIButton(BTN_SELECT,    "Select wall", Rect(botStartX + (botBtnW + botGap) * 7, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
+
+    // --- Pastel Color Palette on right side of Bottom Toolbar (6 room colors) ---
+    int swatchSize = 28;
+    int swatchGap  = 8;
+    int numSwatches = 6;
+    int paletteW = numSwatches * swatchSize + (numSwatches - 1) * swatchGap;
+    int palStartX = windowWidth - paletteW - 20;
+    int palY = (BOTTOMBAR_HEIGHT - swatchSize) / 2;
+
+    const Color palColors[6] = {
+        Colors::ROOM_BLUE,
+        Colors::ROOM_CREAM,
+        Colors::ROOM_GREEN,
+        Colors::ROOM_PINK,
+        Colors::ROOM_PURPLE,
+        Colors::ROOM_GRAY
+    };
+    const char* palNames[6] = {
+        "Living (Blue)",
+        "Bedroom (Cream)",
+        "Kitchen (Green)",
+        "WC (Pink)",
+        "Study (Purple)",
+        "Balcony (Gray)"
+    };
+    for (int i = 0; i < numSwatches; ++i) {
+        Rect r(palStartX + i * (swatchSize + swatchGap), palY, swatchSize, swatchSize);
+        m_paletteSwatches.push_back(ColorSwatch(palColors[i], palNames[i], r));
+    }
 }
 
 bool UIManager::isButtonActive(const UIButton& btn, const AppState& state) const {
@@ -170,6 +194,16 @@ std::string UIManager::getToolName(ToolMode tool) const {
     }
 }
 
+std::string UIManager::getFurnitureName(FurnitureType type) const {
+    switch (type) {
+        case FURN_CLOSET:        return "Closet";
+        case FURN_ROUND_TABLE:   return "Round Table";
+        case FURN_ELLIPSE_TABLE: return "Oval Table";
+        case FURN_SINK:          return "Sink";
+        default:                 return "Furniture";
+    }
+}
+
 void UIManager::render(const AppState& state, int windowWidth, int windowHeight) const {
     // Topbar background & bottom border
     Rect topBar(0, windowHeight - TOPBAR_HEIGHT, windowWidth, TOPBAR_HEIGHT);
@@ -187,26 +221,29 @@ void UIManager::render(const AppState& state, int windowWidth, int windowHeight)
     }
 
     // Live coordinates & status on right side of Topbar
-    char hudBuf[160];
+    char hudBuf[200];
+    std::string toolLabel = getToolName(state.activeTool);
+    if (state.activeTool == TOOL_CLOSET) {
+        toolLabel += " (" + getFurnitureName(state.activeFurnitureType) + ", Tab)";
+    }
     if (state.cursorInCanvas) {
         std::snprintf(hudBuf, sizeof(hudBuf),
-                      "Tool: %s | Pos: (%d, %d) | Snap: (%d, %d) | Grid: %dpx",
-                      getToolName(state.activeTool).c_str(),
+                      "Tool: %s | Pos: (%d,%d) | Snap: (%d,%d)",
+                      toolLabel.c_str(),
                       static_cast<int>(state.cursorCanvasPos.x),
                       static_cast<int>(state.cursorCanvasPos.y),
                       static_cast<int>(state.cursorSnappedPos.x),
-                      static_cast<int>(state.cursorSnappedPos.y),
-                      state.gridSize);
+                      static_cast<int>(state.cursorSnappedPos.y));
     } else {
         std::snprintf(hudBuf, sizeof(hudBuf),
                       "Tool: %s | %s",
-                      getToolName(state.activeTool).c_str(),
+                      toolLabel.c_str(),
                       state.statusMessage.c_str());
     }
     int hudW = measureTextWidth(hudBuf, GLUT_BITMAP_HELVETICA_12);
     float hudX = static_cast<float>(windowWidth - hudW - 18);
-    if (hudX < 660.0f) {
-        hudX = 660.0f;
+    if (hudX < 625.0f) {
+        hudX = 625.0f;
     }
     drawText(hudX, static_cast<float>(windowHeight - TOPBAR_HEIGHT + 21),
              hudBuf, UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_12);
@@ -221,10 +258,31 @@ void UIManager::render(const AppState& state, int windowWidth, int windowHeight)
         const UIButton& btn = m_bottomButtons[i];
         drawButton(btn, isButtonActive(btn, state), btn.id == m_hoveredId);
     }
+
+    // Render Pastel Color Palette Swatches
+    if (!m_paletteSwatches.empty()) {
+        int labelX = m_paletteSwatches[0].bounds.x - 52;
+        drawText(static_cast<float>(labelX), 26.0f, "Palette:", UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_12);
+        for (size_t i = 0; i < m_paletteSwatches.size(); ++i) {
+            const ColorSwatch& sw = m_paletteSwatches[i];
+            bool isSelected = (state.activeFillColor == sw.color);
+            bool isHovered  = (static_cast<int>(i) == m_hoveredSwatchIndex);
+            drawRectFilledGL(sw.bounds, sw.color);
+            if (isSelected) {
+                drawRectBorderGL(sw.bounds, UI_TEXT_LIGHT, 2.5f);
+            } else if (isHovered) {
+                drawRectBorderGL(sw.bounds, UI_ACCENT_BLUE, 2.0f);
+            } else {
+                drawRectBorderGL(sw.bounds, UI_BTN_BORDER, 1.0f);
+            }
+        }
+    }
 }
 
 bool UIManager::updateHover(int canvasX, int canvasY) {
     UIButtonId newHover = BTN_NONE;
+    int newSwatchHover = -1;
+
     for (size_t i = 0; i < m_topButtons.size(); ++i) {
         if (isPointInRect(canvasX, canvasY, m_topButtons[i].bounds)) {
             newHover = m_topButtons[i].id;
@@ -239,11 +297,19 @@ bool UIManager::updateHover(int canvasX, int canvasY) {
             }
         }
     }
-    if (newHover != m_hoveredId) {
-        m_hoveredId = newHover;
-        return true;
+    if (newHover == BTN_NONE) {
+        for (size_t i = 0; i < m_paletteSwatches.size(); ++i) {
+            if (isPointInRect(canvasX, canvasY, m_paletteSwatches[i].bounds)) {
+                newSwatchHover = static_cast<int>(i);
+                break;
+            }
+        }
     }
-    return false;
+
+    bool changed = (newHover != m_hoveredId) || (newSwatchHover != m_hoveredSwatchIndex);
+    m_hoveredId = newHover;
+    m_hoveredSwatchIndex = newSwatchHover;
+    return changed;
 }
 
 bool UIManager::isPointInUI(int canvasX, int canvasY, int windowHeight) const {
@@ -270,6 +336,13 @@ bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonI
     }
 
     if (outClickedId == BTN_NONE) {
+        for (size_t i = 0; i < m_paletteSwatches.size(); ++i) {
+            if (isPointInRect(canvasX, canvasY, m_paletteSwatches[i].bounds)) {
+                state.activeFillColor = m_paletteSwatches[i].color;
+                state.statusMessage = "Fill Color: " + m_paletteSwatches[i].name;
+                return true;
+            }
+        }
         return false;
     }
 
@@ -294,8 +367,10 @@ bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonI
             state.windows.clear();
             state.furnitures.clear();
             state.roomSeeds.clear();
+            state.roomLabels.clear();
             state.selectedType = SEL_NONE;
             state.selectedId = -1;
+            state.nextRoomNumber = 1;
             state.statusMessage = "Canvas Reset";
             break;
         case BTN_ROOM:

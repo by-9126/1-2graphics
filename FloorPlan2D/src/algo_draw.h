@@ -39,6 +39,11 @@ void drawArcMidpoint(Canvas& canvas, int xc, int yc, int radius,
                      double startAngleDeg, double endAngleDeg,
                      const Color& color, bool dashed = false);
 
+// ============================================================================
+// Midpoint Ellipse Algorithm (Bonus: oval dining table, sink, bathtub)
+// ============================================================================
+void drawEllipseMidpoint(Canvas& canvas, int xc, int yc, int rx, int ry, const Color& color);
+
 } // namespace fp2d
 
 #endif // FLOORPLAN2D_ALGO_DRAW_H

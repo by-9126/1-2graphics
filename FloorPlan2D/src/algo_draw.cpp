@@ -246,4 +246,64 @@ void drawArcMidpoint(Canvas& canvas, int xc, int yc, int radius,
     }
 }
 
+void drawEllipseMidpoint(Canvas& canvas, int xc, int yc, int rx, int ry, const Color& color) {
+    if (rx < 0 || ry < 0) {
+        return;
+    }
+    if (rx == 0 && ry == 0) {
+        canvas.setPixelClipped(xc, yc, color);
+        return;
+    }
+
+    auto plot4 = [&](int px, int py) {
+        canvas.setPixelClipped(xc + px, yc + py, color);
+        canvas.setPixelClipped(xc - px, yc + py, color);
+        canvas.setPixelClipped(xc + px, yc - py, color);
+        canvas.setPixelClipped(xc - px, yc - py, color);
+    };
+
+    double rx2 = static_cast<double>(rx) * static_cast<double>(rx);
+    double ry2 = static_cast<double>(ry) * static_cast<double>(ry);
+    double twoRx2 = 2.0 * rx2;
+    double twoRy2 = 2.0 * ry2;
+
+    int x = 0;
+    int y = ry;
+    double px = 0.0;
+    double py = twoRx2 * y;
+
+    // Region 1: |slope| < 1
+    double p1 = ry2 - (rx2 * ry) + (0.25 * rx2);
+    plot4(x, y);
+    while (px < py) {
+        ++x;
+        px += twoRy2;
+        if (p1 < 0.0) {
+            p1 += ry2 + px;
+        } else {
+            --y;
+            py -= twoRx2;
+            p1 += ry2 + px - py;
+        }
+        plot4(x, y);
+    }
+
+    // Region 2: |slope| >= 1
+    double p2 = ry2 * (x + 0.5) * (x + 0.5) +
+                rx2 * (y - 1.0) * (y - 1.0) -
+                rx2 * ry2;
+    while (y > 0) {
+        --y;
+        py -= twoRx2;
+        if (p2 > 0.0) {
+            p2 += rx2 - py;
+        } else {
+            ++x;
+            px += twoRy2;
+            p2 += rx2 - py + px;
+        }
+        plot4(x, y);
+    }
+}
+
 } // namespace fp2d

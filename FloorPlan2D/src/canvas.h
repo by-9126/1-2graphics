@@ -28,7 +28,8 @@ public:
     void setPixelClipped(int x, int y, const Color& color);
     Color getPixel(int x, int y) const;
 
-    void drawGrid(int gridSize, const Color& minorColor, const Color& majorColor);
+    void drawGrid(int gridSize, const Color& minorColor, const Color& majorColor,
+                  bool onlyOnBg = false, const Color& bgColor = Colors::CANVAS_BG);
     void drawCrosshair(int cx, int cy, int halfSize, const Color& color);
 
     // Flush the software PixelBuffer to OpenGL framebuffer via glDrawPixels

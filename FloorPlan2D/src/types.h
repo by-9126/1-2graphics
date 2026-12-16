@@ -169,6 +169,16 @@ struct RoomSeed {
         : id(idVal), x(px), y(py), fillColor(c), label(name), labelPos(px, py) {}
 };
 
+struct RoomLabel {
+    int id;
+    std::string text;
+    Point2D pos;
+
+    RoomLabel() : id(0), text(""), pos() {}
+    RoomLabel(int idVal, const std::string& t, Point2D p)
+        : id(idVal), text(t), pos(p) {}
+};
+
 // ============================================================================
 // Clipping Window & Tool Modes
 // ============================================================================
@@ -215,8 +225,10 @@ struct AppState {
     std::vector<WindowOpening> windows;
     std::vector<Furniture> furnitures;
     std::vector<RoomSeed> roomSeeds;
+    std::vector<RoomLabel> roomLabels;
 
     ToolMode activeTool;
+    FurnitureType activeFurnitureType;
     Color activeFillColor;
 
     bool showGrid;
@@ -229,6 +241,7 @@ struct AppState {
     SelectedEntityType selectedType;
     int selectedId;
     int nextEntityId;
+    int nextRoomNumber;
 
     // Live interaction state (not necessarily persisted in Undo snapshots)
     Point2D cursorCanvasPos;
@@ -240,6 +253,7 @@ struct AppState {
 
     AppState()
         : activeTool(TOOL_WALL),
+          activeFurnitureType(FURN_CLOSET),
           activeFillColor(Colors::ROOM_CREAM),
           showGrid(true),
           showDimensions(false),
@@ -249,12 +263,13 @@ struct AppState {
           selectedType(SEL_NONE),
           selectedId(-1),
           nextEntityId(1),
+          nextRoomNumber(1),
           cursorCanvasPos(0, 0),
           cursorSnappedPos(0, 0),
           cursorInCanvas(false),
           isDragging(false),
           dragStartPos(0, 0),
-          statusMessage("Day 1 Ready - Select a tool or move mouse on canvas") {}
+          statusMessage("Ready") {}
 };
 
 } // namespace fp2d

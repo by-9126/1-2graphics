@@ -71,7 +71,8 @@ Color Canvas::getPixel(int x, int y) const {
     return m_buffer[static_cast<size_t>(y) * static_cast<size_t>(m_width) + static_cast<size_t>(x)];
 }
 
-void Canvas::drawGrid(int gridSize, const Color& minorColor, const Color& majorColor) {
+void Canvas::drawGrid(int gridSize, const Color& minorColor, const Color& majorColor,
+                      bool onlyOnBg, const Color& bgColor) {
     if (gridSize <= 1) {
         return;
     }
@@ -86,7 +87,9 @@ void Canvas::drawGrid(int gridSize, const Color& minorColor, const Color& majorC
         bool isMajor = ((x - region.x) % majorStep == 0);
         const Color& col = isMajor ? majorColor : minorColor;
         for (int y = region.y; y < yEnd; ++y) {
-            setPixel(x, y, col);
+            if (!onlyOnBg || getPixel(x, y) == bgColor) {
+                setPixel(x, y, col);
+            }
         }
     }
 
@@ -95,7 +98,9 @@ void Canvas::drawGrid(int gridSize, const Color& minorColor, const Color& majorC
         bool isMajor = ((y - region.y) % majorStep == 0);
         const Color& col = isMajor ? majorColor : minorColor;
         for (int x = region.x; x < xEnd; ++x) {
-            setPixel(x, y, col);
+            if (!onlyOnBg || getPixel(x, y) == bgColor) {
+                setPixel(x, y, col);
+            }
         }
     }
 }

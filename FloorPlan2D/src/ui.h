@@ -41,6 +41,16 @@ struct UIButton {
         : id(btnId), label(text), bounds(rect), isToggle(toggle), accentColor(accent) {}
 };
 
+struct ColorSwatch {
+    Color color;
+    std::string name;
+    Rect bounds;
+
+    ColorSwatch() : color(Colors::ROOM_CREAM), name(""), bounds() {}
+    ColorSwatch(const Color& c, const std::string& n, const Rect& r)
+        : color(c), name(n), bounds(r) {}
+};
+
 // Core Day 1 UI utility functions
 bool isPointInRect(int px, int py, const Rect& rect);
 void drawText(float x, float y, const std::string& text, const Color& color, void* font = NULL);
@@ -70,10 +80,13 @@ public:
 private:
     bool isButtonActive(const UIButton& btn, const AppState& state) const;
     std::string getToolName(ToolMode tool) const;
+    std::string getFurnitureName(FurnitureType type) const;
 
     std::vector<UIButton> m_topButtons;
     std::vector<UIButton> m_bottomButtons;
+    std::vector<ColorSwatch> m_paletteSwatches;
     UIButtonId m_hoveredId;
+    int m_hoveredSwatchIndex;
 };
 
 } // namespace fp2d
