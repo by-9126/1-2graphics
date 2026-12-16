@@ -2,6 +2,7 @@
 #define FLOORPLAN2D_UI_H
 
 #include "types.h"
+#include "test_runner.h"
 #include <string>
 #include <vector>
 
@@ -16,6 +17,7 @@ enum UIButtonId {
     BTN_CLIP,
     BTN_SAVE,
     BTN_LOAD,
+    BTN_TESTS,
     BTN_RESET,
     // Bottom toolbar buttons
     BTN_ROOM,
@@ -25,7 +27,13 @@ enum UIButtonId {
     BTN_CLOSET,
     BTN_DIMENSION,
     BTN_FILL,
-    BTN_SELECT
+    BTN_SELECT,
+    // Built-in Test Runner panel buttons
+    BTN_TEST_TRANSFORM,
+    BTN_TEST_CLIP_IO,
+    BTN_TEST_QA_ALL,
+    BTN_TEST_RUN_ALL,
+    BTN_TEST_CLOSE
 };
 
 struct UIButton {
@@ -76,18 +84,29 @@ public:
     // Handle left click on UI; returns true if click was consumed by UI
     bool handleClick(int canvasX, int canvasY, AppState& state, UIButtonId& outClickedId);
 
-    // Check whether a point falls inside Topbar or Bottom Toolbar
+    // Check whether a point falls inside Topbar, Bottom Toolbar, or open Test Panel
     bool isPointInUI(int canvasX, int canvasY, int windowHeight) const;
+
+    // Built-in Test Runner Panel control
+    bool isTestPanelOpen() const { return m_testPanelOpen; }
+    void setTestPanelOpen(bool open) { m_testPanelOpen = open; }
+    void setTestReport(const TestReport& report) { m_lastReport = report; m_hasReport = true; }
 
 private:
     bool isButtonActive(const UIButton& btn, const AppState& state) const;
     std::string getToolName(ToolMode tool) const;
     std::string getFurnitureName(FurnitureType type) const;
     std::string getShortcutHint(const AppState& state) const;
+    void renderTestPanel() const;
 
     std::vector<UIButton> m_topButtons;
     std::vector<UIButton> m_bottomButtons;
+    std::vector<UIButton> m_testPanelButtons;
     std::vector<ColorSwatch> m_paletteSwatches;
+    Rect m_testPanelRect;
+    bool m_testPanelOpen;
+    bool m_hasReport;
+    TestReport m_lastReport;
     UIButtonId m_hoveredId;
     int m_hoveredSwatchIndex;
 };

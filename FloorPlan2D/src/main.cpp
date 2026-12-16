@@ -6,6 +6,7 @@
 #include "algo_fill.h"
 #include "algo_clip.h"
 #include "io_manager.h"
+#include "test_runner.h"
 
 #include <GL/glut.h>
 #include <algorithm>
@@ -1265,6 +1266,30 @@ static void mouse(int button, int state, int x, int y) {
                     performLoad();
                 } else if (clickedId == BTN_RESET) {
                     performReset();
+                } else if (clickedId == BTN_TEST_TRANSFORM) {
+                    TestReport rep = runTransformTestSuite();
+                    g_ui.setTestReport(rep);
+                    char buf[96];
+                    std::snprintf(buf, sizeof(buf), "test_transform: %d/%d PASSED", rep.passedCount, rep.totalCount);
+                    g_state.statusMessage = buf;
+                } else if (clickedId == BTN_TEST_CLIP_IO) {
+                    TestReport rep = runClipIOTestSuite();
+                    g_ui.setTestReport(rep);
+                    char buf[96];
+                    std::snprintf(buf, sizeof(buf), "test_clip_io: %d/%d PASSED", rep.passedCount, rep.totalCount);
+                    g_state.statusMessage = buf;
+                } else if (clickedId == BTN_TEST_QA_ALL) {
+                    TestReport rep = runQAAllTestSuite();
+                    g_ui.setTestReport(rep);
+                    char buf[96];
+                    std::snprintf(buf, sizeof(buf), "test_qa_all: %d/%d PASSED", rep.passedCount, rep.totalCount);
+                    g_state.statusMessage = buf;
+                } else if (clickedId == BTN_TEST_RUN_ALL) {
+                    TestReport rep = runAllTestSuites();
+                    g_ui.setTestReport(rep);
+                    char buf[96];
+                    std::snprintf(buf, sizeof(buf), "All Tests: %d/%d PASSED", rep.passedCount, rep.totalCount);
+                    g_state.statusMessage = buf;
                 }
 
                 if (g_state.activeTool != TOOL_SELECT) {
@@ -1563,6 +1588,11 @@ static void keyboard(unsigned char key, int x, int y) {
         case 'm':
         case 'M':
             loadSampleApartment(true);
+            break;
+        case 't':
+        case 'T':
+            g_ui.setTestPanelOpen(!g_ui.isTestPanelOpen());
+            g_state.statusMessage = g_ui.isTestPanelOpen() ? "Opened Built-in Test Runner" : "Closed Test Runner";
             break;
 
         // Tool shortcuts

@@ -96,29 +96,57 @@ void drawButton(const UIButton& btn, bool isActive, bool isHovered) {
 }
 
 UIManager::UIManager()
-    : m_hoveredId(BTN_NONE), m_hoveredSwatchIndex(-1) {
+    : m_testPanelOpen(false), m_hasReport(false), m_hoveredId(BTN_NONE), m_hoveredSwatchIndex(-1) {
     layout(WINDOW_WIDTH, WINDOW_HEIGHT);
 }
 
 void UIManager::layout(int windowWidth, int windowHeight) {
     m_topButtons.clear();
     m_bottomButtons.clear();
+    m_testPanelButtons.clear();
     m_paletteSwatches.clear();
 
     // --- Topbar Layout: y in [windowHeight - TOPBAR_HEIGHT, windowHeight] ---
     int topY = windowHeight - TOPBAR_HEIGHT + 10;
     int topBtnH = TOPBAR_HEIGHT - 20; // 32px
-    int topBtnW = 68;
-    int gap = 8;
+    int topBtnW = 60;
+    int gap = 6;
 
-    int startX = 172;
+    int startX = 160;
     m_topButtons.push_back(UIButton(BTN_UNDO,  "Undo",  Rect(startX + (topBtnW + gap) * 0, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
     m_topButtons.push_back(UIButton(BTN_REDO,  "Redo",  Rect(startX + (topBtnW + gap) * 1, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
     m_topButtons.push_back(UIButton(BTN_GRID,  "Grid",  Rect(startX + (topBtnW + gap) * 2, topY, topBtnW, topBtnH), true,  UI_ACCENT_GREEN));
     m_topButtons.push_back(UIButton(BTN_CLIP,  "Clip",  Rect(startX + (topBtnW + gap) * 3, topY, topBtnW, topBtnH), true,  UI_ACCENT_AMBER));
     m_topButtons.push_back(UIButton(BTN_SAVE,  "Save",  Rect(startX + (topBtnW + gap) * 4, topY, topBtnW, topBtnH), false, UI_ACCENT_GREEN));
     m_topButtons.push_back(UIButton(BTN_LOAD,  "Load",  Rect(startX + (topBtnW + gap) * 5, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
-    m_topButtons.push_back(UIButton(BTN_RESET, "Reset", Rect(startX + (topBtnW + gap) * 6, topY, topBtnW, topBtnH), false, UI_ACCENT_RED));
+    m_topButtons.push_back(UIButton(BTN_TESTS, "Tests", Rect(startX + (topBtnW + gap) * 6, topY, topBtnW, topBtnH), true,  Color(124, 58, 237)));
+    m_topButtons.push_back(UIButton(BTN_RESET, "Reset", Rect(startX + (topBtnW + gap) * 7, topY, topBtnW, topBtnH), false, UI_ACCENT_RED));
+
+    // --- Built-in Test Runner Panel Layout (right side overlay inside Canvas) ---
+    int panelW = 440;
+    int panelH = 540;
+    int panelX = windowWidth - panelW - 16;
+    int panelY = windowHeight - TOPBAR_HEIGHT - panelH - 12;
+    if (panelY < BOTTOMBAR_HEIGHT + 30) {
+        panelY = BOTTOMBAR_HEIGHT + 30;
+        panelH = windowHeight - TOPBAR_HEIGHT - panelY - 12;
+    }
+    m_testPanelRect = Rect(panelX, panelY, panelW, panelH);
+
+    // Close button [X] top-right of panel
+    m_testPanelButtons.push_back(UIButton(BTN_TEST_CLOSE, "X",
+        Rect(panelX + panelW - 34, panelY + panelH - 32, 24, 24), false, UI_ACCENT_RED));
+
+    // 4 test option buttons in a row below header
+    int tbY = panelY + panelH - 74;
+    int tbH = 30;
+    int tbGap = 8;
+    int tbW = (panelW - 24 - 3 * tbGap) / 4; // 98px each
+    int tbX = panelX + 12;
+    m_testPanelButtons.push_back(UIButton(BTN_TEST_TRANSFORM, "Transform", Rect(tbX + (tbW + tbGap) * 0, tbY, tbW, tbH), false, UI_ACCENT_BLUE));
+    m_testPanelButtons.push_back(UIButton(BTN_TEST_CLIP_IO,   "Clip & IO", Rect(tbX + (tbW + tbGap) * 1, tbY, tbW, tbH), false, UI_ACCENT_AMBER));
+    m_testPanelButtons.push_back(UIButton(BTN_TEST_QA_ALL,    "QA All",    Rect(tbX + (tbW + tbGap) * 2, tbY, tbW, tbH), false, UI_ACCENT_GREEN));
+    m_testPanelButtons.push_back(UIButton(BTN_TEST_RUN_ALL,   "Run All",   Rect(tbX + (tbW + tbGap) * 3, tbY, tbW, tbH), false, Color(124, 58, 237)));
 
     // --- Bottom Toolbar Layout: y in [0, BOTTOMBAR_HEIGHT] ---
     int botY = 12;
@@ -170,6 +198,7 @@ bool UIManager::isButtonActive(const UIButton& btn, const AppState& state) const
     switch (btn.id) {
         case BTN_GRID:      return state.showGrid;
         case BTN_CLIP:      return state.clipWindow.enabled;
+        case BTN_TESTS:     return m_testPanelOpen;
         case BTN_DIMENSION: return state.showDimensions;
         case BTN_ROOM:      return state.activeTool == TOOL_ROOM;
         case BTN_WALL:      return state.activeTool == TOOL_WALL;
@@ -311,6 +340,90 @@ void UIManager::render(const AppState& state, int windowWidth, int windowHeight)
             }
         }
     }
+
+    // Render floating Test Runner Panel if open
+    if (m_testPanelOpen) {
+        renderTestPanel();
+    }
+}
+
+void UIManager::renderTestPanel() const {
+    // Panel background & border
+    drawRectFilledGL(m_testPanelRect, Color(15, 23, 42));
+    drawRectBorderGL(m_testPanelRect, Color(124, 58, 237), 2.0f);
+
+    // Header strip
+    Rect header(m_testPanelRect.x, m_testPanelRect.y + m_testPanelRect.h - 38, m_testPanelRect.w, 38);
+    drawRectFilledGL(header, Color(30, 41, 59));
+    drawText(static_cast<float>(m_testPanelRect.x + 14),
+             static_cast<float>(m_testPanelRect.y + m_testPanelRect.h - 24),
+             "Built-in Test Runner (Transform / Clip&IO / QA)",
+             UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_12);
+
+    // Panel buttons
+    for (size_t i = 0; i < m_testPanelButtons.size(); ++i) {
+        const UIButton& btn = m_testPanelButtons[i];
+        drawButton(btn, false, btn.id == m_hoveredId);
+    }
+
+    // Results box
+    Rect body(m_testPanelRect.x + 12, m_testPanelRect.y + 44,
+              m_testPanelRect.w - 24, m_testPanelRect.h - 128);
+    drawRectFilledGL(body, Color(9, 14, 26));
+    drawRectBorderGL(body, UI_BAR_BORDER, 1.0f);
+
+    int cursorY = body.y + body.h - 18;
+    if (!m_hasReport) {
+        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY),
+                 "Click a test option above to run live verification:",
+                 UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_12);
+        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY - 22),
+                 "- Transform : 9 tests (3x3 2D Matrices)",
+                 UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
+        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY - 38),
+                 "- Clip & IO : 5 tests (Cohen-Sutherland, Undo/Redo, Save/Load)",
+                 UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
+        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY - 54),
+                 "- QA All    : 6 tests (Bresenham, Midpoint, Flood/Boundary Fill)",
+                 UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
+        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY - 70),
+                 "- Run All   : Run all 20 automated tests together",
+                 UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
+    } else {
+        drawText(static_cast<float>(body.x + 10), static_cast<float>(cursorY),
+                 "Suite: " + m_lastReport.suiteName,
+                 Color(196, 181, 253), GLUT_BITMAP_HELVETICA_12);
+        cursorY -= 20;
+
+        for (size_t i = 0; i < m_lastReport.items.size(); ++i) {
+            if (cursorY < body.y + 8) break;
+            const TestCaseResult& tc = m_lastReport.items[i];
+            Color badgeCol = tc.passed ? UI_ACCENT_GREEN : UI_ACCENT_RED;
+            drawText(static_cast<float>(body.x + 10), static_cast<float>(cursorY),
+                     tc.passed ? "[PASS]" : "[FAIL]", badgeCol, GLUT_BITMAP_HELVETICA_10);
+            drawText(static_cast<float>(body.x + 54), static_cast<float>(cursorY),
+                     tc.label, UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
+            cursorY -= 17;
+        }
+    }
+
+    // Bottom summary bar
+    Rect footer(m_testPanelRect.x + 12, m_testPanelRect.y + 10, m_testPanelRect.w - 24, 26);
+    if (m_hasReport) {
+        bool allPass = (m_lastReport.passedCount == m_lastReport.totalCount);
+        drawRectFilledGL(footer, allPass ? Color(6, 78, 59) : Color(127, 29, 29));
+        drawRectBorderGL(footer, allPass ? UI_ACCENT_GREEN : UI_ACCENT_RED, 1.0f);
+        char sumBuf[96];
+        std::snprintf(sumBuf, sizeof(sumBuf), "Result: %d / %d PASSED (%s)",
+                      m_lastReport.passedCount, m_lastReport.totalCount,
+                      allPass ? "ALL TESTS PASSED" : "SOME FAILED");
+        drawText(static_cast<float>(footer.x + 12), static_cast<float>(footer.y + 8),
+                 sumBuf, UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_12);
+    } else {
+        drawRectFilledGL(footer, Color(30, 41, 59));
+        drawText(static_cast<float>(footer.x + 12), static_cast<float>(footer.y + 8),
+                 "Status: Ready (0 tests run yet)", UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_10);
+    }
 }
 
 bool UIManager::updateHover(int canvasX, int canvasY) {
@@ -331,6 +444,14 @@ bool UIManager::updateHover(int canvasX, int canvasY) {
             }
         }
     }
+    if (newHover == BTN_NONE && m_testPanelOpen) {
+        for (size_t i = 0; i < m_testPanelButtons.size(); ++i) {
+            if (isPointInRect(canvasX, canvasY, m_testPanelButtons[i].bounds)) {
+                newHover = m_testPanelButtons[i].id;
+                break;
+            }
+        }
+    }
     if (newHover == BTN_NONE) {
         for (size_t i = 0; i < m_paletteSwatches.size(); ++i) {
             if (isPointInRect(canvasX, canvasY, m_paletteSwatches[i].bounds)) {
@@ -347,12 +468,35 @@ bool UIManager::updateHover(int canvasX, int canvasY) {
 }
 
 bool UIManager::isPointInUI(int canvasX, int canvasY, int windowHeight) const {
-    (void)canvasX;
+    if (m_testPanelOpen && isPointInRect(canvasX, canvasY, m_testPanelRect)) {
+        return true;
+    }
     return (canvasY < BOTTOMBAR_HEIGHT) || (canvasY >= windowHeight - TOPBAR_HEIGHT);
 }
 
 bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonId& outClickedId) {
     outClickedId = BTN_NONE;
+
+    if (m_testPanelOpen) {
+        for (size_t i = 0; i < m_testPanelButtons.size(); ++i) {
+            if (isPointInRect(canvasX, canvasY, m_testPanelButtons[i].bounds)) {
+                outClickedId = m_testPanelButtons[i].id;
+                break;
+            }
+        }
+        if (outClickedId == BTN_TEST_CLOSE) {
+            m_testPanelOpen = false;
+            state.statusMessage = "Closed Test Runner";
+            return true;
+        }
+        if (outClickedId != BTN_NONE) {
+            return true;
+        }
+        // Consume clicks inside the open Test Panel so canvas underneath is unaffected
+        if (isPointInRect(canvasX, canvasY, m_testPanelRect)) {
+            return true;
+        }
+    }
 
     for (size_t i = 0; i < m_topButtons.size(); ++i) {
         if (isPointInRect(canvasX, canvasY, m_topButtons[i].bounds)) {
@@ -387,6 +531,10 @@ bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonI
         case BTN_LOAD:
         case BTN_RESET:
             // Handled by main.cpp with HistoryManager / IO Manager
+            break;
+        case BTN_TESTS:
+            m_testPanelOpen = !m_testPanelOpen;
+            state.statusMessage = m_testPanelOpen ? "Opened Built-in Test Runner" : "Closed Test Runner";
             break;
         case BTN_GRID:
             state.showGrid = !state.showGrid;
