@@ -5,6 +5,7 @@
 #include "algo_transform.h"
 #include "algo_fill.h"
 #include "algo_clip.h"
+#include "io_manager.h"
 
 #include <GL/glut.h>
 #include <algorithm>
@@ -26,6 +27,7 @@ using namespace fp2d;
 
 namespace {
     const double PI = 3.14159265358979323846;
+    const double PIXELS_PER_METER = 20.0; // 20px = 1.0m
 
     double pointDist(const Point2D& a, const Point2D& b) {
         double dx = b.x - a.x;
@@ -62,15 +64,20 @@ namespace {
 static int g_winWidth  = WINDOW_WIDTH;
 static int g_winHeight = WINDOW_HEIGHT;
 
-static AppState  g_state;
-static Canvas    g_canvas(WINDOW_WIDTH, WINDOW_HEIGHT);
-static UIManager g_ui;
+static AppState       g_state;
+static Canvas         g_canvas(WINDOW_WIDTH, WINDOW_HEIGHT);
+static UIManager      g_ui;
+static HistoryManager g_history(60);
 
-// Two-click wall drawing & drag translation tracking
-static bool    g_wallPendingStart = false;
+// Interactive drawing / dragging states
+static bool    g_wallPendingStart  = false;
 static Point2D g_wallStartPt;
-static bool    g_draggingSelected = false;
+static bool    g_draggingSelected  = false;
 static Point2D g_lastDragPos;
+static bool    g_showClippedGhost  = true;
+
+// Clipping window corner handle drag: -1=none, 0=BL, 1=BR, 2=TR, 3=TL
+static int     g_clipHandleDrag    = -1;
 
 // ============================================================================
 // Coordinate Conversion & Snap-to-Grid (TV2 - Day 1)
@@ -100,7 +107,7 @@ static Point2D applySnapIfEnabled(const Point2D& pt) {
 }
 
 // ============================================================================
-// Selection & Hit-Testing (TV2 - Day 4)
+// Selection, Hit-Testing & Delete (TV2 - Day 4 & Day 5)
 // ============================================================================
 static void clearSelection() {
     for (size_t i = 0; i < g_state.walls.size(); ++i)      g_state.walls[i].selected = false;
@@ -114,7 +121,7 @@ static void clearSelection() {
 static bool selectObjectAt(const Point2D& clickPt) {
     clearSelection();
 
-    // 1. Check Doors first (small overlay objects)
+    // 1. Doors
     double bestDist = 16.0;
     int bestIdx = -1;
     for (size_t i = 0; i < g_state.doors.size(); ++i) {
@@ -138,11 +145,11 @@ static bool selectObjectAt(const Point2D& clickPt) {
         g_state.doors[bestIdx].selected = true;
         g_state.selectedType = SEL_DOOR;
         g_state.selectedId   = g_state.doors[bestIdx].id;
-        g_state.statusMessage = "Selected Door (Drag/Arrows: Move, Q/E: Rotate, +/-: Scale, F: Flip)";
+        g_state.statusMessage = "Selected Door (Move/Q-E/+-/F/Del)";
         return true;
     }
 
-    // 2. Check Windows
+    // 2. Windows
     bestDist = 15.0;
     bestIdx = -1;
     for (size_t i = 0; i < g_state.windows.size(); ++i) {
@@ -158,11 +165,11 @@ static bool selectObjectAt(const Point2D& clickPt) {
         g_state.windows[bestIdx].selected = true;
         g_state.selectedType = SEL_WINDOW;
         g_state.selectedId   = g_state.windows[bestIdx].id;
-        g_state.statusMessage = "Selected Window (Drag/Arrows: Move, Q/E: Rotate, +/-: Scale, F: Flip)";
+        g_state.statusMessage = "Selected Window (Move/Q-E/+-/F/Del)";
         return true;
     }
 
-    // 3. Check Furniture
+    // 3. Furniture
     for (int i = static_cast<int>(g_state.furnitures.size()) - 1; i >= 0; --i) {
         const Furniture& f = g_state.furnitures[i];
         bool hit = false;
@@ -175,7 +182,6 @@ static bool selectObjectAt(const Point2D& clickPt) {
             double dy = (clickPt.y - f.center.y) / ry;
             hit = (dx * dx + dy * dy <= 1.0);
         } else {
-            // Rotate click point into closet's local unrotated frame
             Point2D local = rotatePointAround(clickPt, -f.angleDeg, f.center);
             double hw = f.width * 0.5 + 8.0;
             double hh = f.height * 0.5 + 8.0;
@@ -186,12 +192,12 @@ static bool selectObjectAt(const Point2D& clickPt) {
             g_state.furnitures[i].selected = true;
             g_state.selectedType = SEL_FURNITURE;
             g_state.selectedId   = g_state.furnitures[i].id;
-            g_state.statusMessage = "Selected Furniture (Drag/Arrows: Move, Q/E: Rotate, +/-: Scale, F: Flip)";
+            g_state.statusMessage = "Selected Furniture (Move/Q-E/+-/F/Del)";
             return true;
         }
     }
 
-    // 4. Check Walls
+    // 4. Walls
     bestDist = 14.0;
     bestIdx = -1;
     for (size_t i = 0; i < g_state.walls.size(); ++i) {
@@ -207,7 +213,7 @@ static bool selectObjectAt(const Point2D& clickPt) {
         g_state.walls[bestIdx].selected = true;
         g_state.selectedType = SEL_WALL;
         g_state.selectedId   = g_state.walls[bestIdx].id;
-        g_state.statusMessage = "Selected Wall (Drag/Arrows: Move, Q/E: Rotate, +/-: Scale, F: Flip)";
+        g_state.statusMessage = "Selected Wall (Move/Q-E/+-/F/Del)";
         return true;
     }
 
@@ -215,11 +221,59 @@ static bool selectObjectAt(const Point2D& clickPt) {
     return false;
 }
 
+static void deleteSelected() {
+    if (g_state.selectedType == SEL_NONE) {
+        g_state.statusMessage = "Select an object first to delete";
+        return;
+    }
+
+    g_history.pushSnapshot(g_state);
+
+    if (g_state.selectedType == SEL_WALL) {
+        for (size_t i = 0; i < g_state.walls.size(); ++i) {
+            if (g_state.walls[i].id == g_state.selectedId) {
+                g_state.walls.erase(g_state.walls.begin() + i);
+                g_state.statusMessage = "Deleted Wall";
+                break;
+            }
+        }
+    } else if (g_state.selectedType == SEL_DOOR) {
+        for (size_t i = 0; i < g_state.doors.size(); ++i) {
+            if (g_state.doors[i].id == g_state.selectedId) {
+                g_state.doors.erase(g_state.doors.begin() + i);
+                g_state.statusMessage = "Deleted Door";
+                break;
+            }
+        }
+    } else if (g_state.selectedType == SEL_WINDOW) {
+        for (size_t i = 0; i < g_state.windows.size(); ++i) {
+            if (g_state.windows[i].id == g_state.selectedId) {
+                g_state.windows.erase(g_state.windows.begin() + i);
+                g_state.statusMessage = "Deleted Window";
+                break;
+            }
+        }
+    } else if (g_state.selectedType == SEL_FURNITURE) {
+        for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
+            if (g_state.furnitures[i].id == g_state.selectedId) {
+                g_state.furnitures.erase(g_state.furnitures.begin() + i);
+                g_state.statusMessage = "Deleted Furniture";
+                break;
+            }
+        }
+    }
+
+    clearSelection();
+}
+
 // ============================================================================
-// Interactive 2D Transformations on Selected Object (TV2 - Day 4)
+// Interactive 2D Transformations on Selected Object (TV2)
 // ============================================================================
-static void translateSelected(double tx, double ty) {
+static void translateSelected(double tx, double ty, bool recordHistory) {
     if (g_state.selectedType == SEL_NONE) return;
+    if (recordHistory) {
+        g_history.pushSnapshot(g_state);
+    }
     Matrix3x3 M = makeTranslation(tx, ty);
 
     if (g_state.selectedType == SEL_WALL) {
@@ -255,6 +309,7 @@ static void translateSelected(double tx, double ty) {
 
 static void rotateSelected(double angleDeg) {
     if (g_state.selectedType == SEL_NONE) return;
+    g_history.pushSnapshot(g_state);
 
     if (g_state.selectedType == SEL_WALL) {
         for (size_t i = 0; i < g_state.walls.size(); ++i) {
@@ -303,6 +358,7 @@ static void scaleSelected(double factor) {
             if (g_state.walls[i].id == g_state.selectedId) {
                 double curLen = pointDist(g_state.walls[i].p1, g_state.walls[i].p2);
                 if ((factor < 1.0 && curLen < 20.0) || (factor > 1.0 && curLen > 1000.0)) return;
+                g_history.pushSnapshot(g_state);
                 Point2D c = getWallCenter(g_state.walls[i]);
                 transformWall(g_state.walls[i], makeScaleAround(factor, factor, c));
                 g_state.statusMessage = (factor > 1.0) ? "Scaled Wall UP" : "Scaled Wall DOWN";
@@ -314,6 +370,7 @@ static void scaleSelected(double factor) {
             if (g_state.doors[i].id == g_state.selectedId) {
                 double r = g_state.doors[i].radius;
                 if ((factor < 1.0 && r < 20.0) || (factor > 1.0 && r > 160.0)) return;
+                g_history.pushSnapshot(g_state);
                 Point2D c = g_state.doors[i].hinge;
                 transformDoor(g_state.doors[i], makeScaleAround(factor, factor, c), false);
                 g_state.statusMessage = (factor > 1.0) ? "Scaled Door UP" : "Scaled Door DOWN";
@@ -325,6 +382,7 @@ static void scaleSelected(double factor) {
             if (g_state.windows[i].id == g_state.selectedId) {
                 double len = pointDist(g_state.windows[i].p1, g_state.windows[i].p2);
                 if ((factor < 1.0 && len < 20.0) || (factor > 1.0 && len > 400.0)) return;
+                g_history.pushSnapshot(g_state);
                 Point2D c((g_state.windows[i].p1.x + g_state.windows[i].p2.x) * 0.5,
                           (g_state.windows[i].p1.y + g_state.windows[i].p2.y) * 0.5);
                 transformWindow(g_state.windows[i], makeScaleAround(factor, factor, c));
@@ -338,6 +396,7 @@ static void scaleSelected(double factor) {
                 Furniture& f = g_state.furnitures[i];
                 if (factor < 1.0 && (f.width < 20.0 || f.height < 16.0 || f.radius < 12.0)) return;
                 if (factor > 1.0 && (f.width > 300.0 || f.height > 250.0 || f.radius > 140.0)) return;
+                g_history.pushSnapshot(g_state);
                 transformFurniture(f, makeIdentity(), 0.0, factor, factor);
                 g_state.statusMessage = (factor > 1.0) ? "Scaled Furniture UP" : "Scaled Furniture DOWN";
                 break;
@@ -348,6 +407,7 @@ static void scaleSelected(double factor) {
 
 static void reflectSelected() {
     if (g_state.selectedType == SEL_NONE) return;
+    g_history.pushSnapshot(g_state);
 
     if (g_state.selectedType == SEL_DOOR) {
         for (size_t i = 0; i < g_state.doors.size(); ++i) {
@@ -390,7 +450,47 @@ static void reflectSelected() {
 }
 
 // ============================================================================
-// Day 3 Helper: Snap Door / Window to Nearest Wall
+// Interactive Clipping Window Corner Hit-Testing (TV1 - Day 5)
+// ============================================================================
+static int hitTestClipHandle(const Point2D& pt) {
+    if (!g_state.clipWindow.enabled) return -1;
+    const Point2D corners[4] = {
+        Point2D(g_state.clipWindow.xmin, g_state.clipWindow.ymin), // 0: BL
+        Point2D(g_state.clipWindow.xmax, g_state.clipWindow.ymin), // 1: BR
+        Point2D(g_state.clipWindow.xmax, g_state.clipWindow.ymax), // 2: TR
+        Point2D(g_state.clipWindow.xmin, g_state.clipWindow.ymax)  // 3: TL
+    };
+    for (int i = 0; i < 4; ++i) {
+        if (pointDist(pt, corners[i]) <= 14.0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void updateClipHandle(int handleIdx, const Point2D& pt) {
+    Rect reg = g_canvas.getCanvasRegion();
+    int px = std::max(reg.x + 10, std::min(reg.x + reg.w - 10, toPixel(pt.x)));
+    int py = std::max(reg.y + 10, std::min(reg.y + reg.h - 10, toPixel(pt.y)));
+    const int minSize = 40;
+
+    if (handleIdx == 0) { // BL
+        g_state.clipWindow.xmin = std::min(px, g_state.clipWindow.xmax - minSize);
+        g_state.clipWindow.ymin = std::min(py, g_state.clipWindow.ymax - minSize);
+    } else if (handleIdx == 1) { // BR
+        g_state.clipWindow.xmax = std::max(px, g_state.clipWindow.xmin + minSize);
+        g_state.clipWindow.ymin = std::min(py, g_state.clipWindow.ymax - minSize);
+    } else if (handleIdx == 2) { // TR
+        g_state.clipWindow.xmax = std::max(px, g_state.clipWindow.xmin + minSize);
+        g_state.clipWindow.ymax = std::max(py, g_state.clipWindow.ymin + minSize);
+    } else if (handleIdx == 3) { // TL
+        g_state.clipWindow.xmin = std::min(px, g_state.clipWindow.xmax - minSize);
+        g_state.clipWindow.ymax = std::max(py, g_state.clipWindow.ymin + minSize);
+    }
+}
+
+// ============================================================================
+// Snap Door / Window to Nearest Wall & Furniture Placement
 // ============================================================================
 struct WallHit {
     int wallIndex;
@@ -416,6 +516,8 @@ static WallHit findNearestWall(const Point2D& pt, double maxDist) {
 }
 
 static void placeDoorAt(const Point2D& clickPt) {
+    g_history.pushSnapshot(g_state);
+
     const double defaultLen = 48.0;
     WallHit hit = findNearestWall(clickPt, 30.0);
 
@@ -462,6 +564,8 @@ static void placeDoorAt(const Point2D& clickPt) {
 }
 
 static void placeWindowAt(const Point2D& clickPt) {
+    g_history.pushSnapshot(g_state);
+
     const double defaultLen = 64.0;
     WallHit hit = findNearestWall(clickPt, 30.0);
 
@@ -500,6 +604,8 @@ static void placeWindowAt(const Point2D& clickPt) {
 }
 
 static void placeFurnitureAt(const Point2D& snappedPt) {
+    g_history.pushSnapshot(g_state);
+
     Furniture f;
     f.id     = g_state.nextEntityId++;
     f.type   = g_state.activeFurnitureType;
@@ -523,9 +629,13 @@ static void placeFurnitureAt(const Point2D& snappedPt) {
 }
 
 // ============================================================================
-// Sample Showcase (Press T to load/reload)
+// Sample Floorplan: Future_Apartment (TV3 - Day 5, Press M to load)
 // ============================================================================
-static void loadShowcase() {
+static void loadSampleApartment(bool recordHistory = false) {
+    if (recordHistory) {
+        g_history.pushSnapshot(g_state);
+    }
+
     g_state.walls.clear();
     g_state.doors.clear();
     g_state.windows.clear();
@@ -536,92 +646,129 @@ static void loadShowcase() {
     g_state.nextEntityId   = 1;
     g_state.nextRoomNumber = 1;
 
-    // Set a clear default Clipping Window that slices across the sample floorplan
-    g_state.clipWindow.xmin = 300;
+    // Default Clipping Window slicing across apartment for instant Cohen-Sutherland demo
+    g_state.clipWindow.xmin = 340;
     g_state.clipWindow.ymin = 224;
-    g_state.clipWindow.xmax = 680;
-    g_state.clipWindow.ymax = 524;
+    g_state.clipWindow.xmax = 820;
+    g_state.clipWindow.ymax = 584;
 
-    // Outer walls (2 rooms)
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(200, 184), Point2D(760, 184), 6));
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(760, 184), Point2D(760, 564), 6));
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(760, 564), Point2D(200, 564), 6));
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(200, 564), Point2D(200, 184), 6));
-    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(480, 184), Point2D(480, 564), 5));
+    // Outer perimeter walls (720 x 480 px -> 36.0m x 24.0m at 20px/m)
+    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(220, 164), Point2D(940, 164), 6)); // Bottom
+    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(940, 164), Point2D(940, 644), 6)); // Right
+    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(940, 644), Point2D(220, 644), 6)); // Top
+    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(220, 644), Point2D(220, 164), 6)); // Left
 
-    // Room labels
-    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Room 1", Point2D(340, 374)));
-    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Room 2", Point2D(620, 374)));
-    g_state.nextRoomNumber = 3;
+    // Interior partitions forming 5 closed rooms
+    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(220, 404), Point2D(940, 404), 5)); // Mid horizontal
+    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(500, 404), Point2D(500, 644), 5)); // Bedroom1 | WC
+    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(660, 404), Point2D(660, 644), 5)); // WC | Kitchen
+    g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(620, 164), Point2D(620, 404), 5)); // Living | Study
 
-    // Doors
-    Door d1;
-    d1.id = g_state.nextEntityId++;
-    d1.hinge = Point2D(280, 184);
-    d1.endPoint = Point2D(340, 184);
-    d1.radius = 60.0;
-    d1.startAngle = 0.0;
-    d1.endAngle = 90.0;
-    d1.swingDir = 1;
-    d1.color = Colors::DOOR_ORANGE;
-    g_state.doors.push_back(d1);
+    // Room Labels
+    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Living Room", Point2D(420, 210)));
+    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Bedroom 1",   Point2D(360, 470)));
+    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "WC",          Point2D(580, 470)));
+    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Kitchen",     Point2D(800, 450)));
+    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Study",       Point2D(760, 210)));
+    g_state.nextRoomNumber = 6;
 
-    Door d2;
-    d2.id = g_state.nextEntityId++;
-    d2.hinge = Point2D(480, 324);
-    d2.endPoint = Point2D(480, 384);
-    d2.radius = 60.0;
-    d2.startAngle = 0.0;
-    d2.endAngle = 90.0;
-    d2.swingDir = 1;
-    d2.color = Colors::DOOR_ORANGE;
-    g_state.doors.push_back(d2);
+    // Doors (Orange + Midpoint 1/4 swing arc)
+    auto addDoor = [&](Point2D hinge, Point2D endPt, int swingDir) {
+        Door d;
+        d.id       = g_state.nextEntityId++;
+        d.hinge    = hinge;
+        d.endPoint = endPt;
+        d.radius   = pointDist(hinge, endPt);
+        d.swingDir = swingDir;
+        double base = std::atan2(endPt.y - hinge.y, endPt.x - hinge.x) * 180.0 / PI;
+        d.startAngle = base;
+        d.endAngle   = base + (swingDir >= 0 ? 90.0 : -90.0);
+        d.color      = Colors::DOOR_ORANGE;
+        g_state.doors.push_back(d);
+    };
 
-    // Window
-    WindowOpening win1;
-    win1.id = g_state.nextEntityId++;
-    win1.p1 = Point2D(540, 564);
-    win1.p2 = Point2D(680, 564);
-    win1.thickness = 6;
-    win1.color = Colors::WINDOW_BLUE;
-    g_state.windows.push_back(win1);
+    addDoor(Point2D(280, 164), Point2D(340, 164),  1); // Main entrance
+    addDoor(Point2D(400, 404), Point2D(456, 404),  1); // Bedroom 1
+    addDoor(Point2D(540, 404), Point2D(592, 404),  1); // WC
+    addDoor(Point2D(700, 404), Point2D(756, 404),  1); // Kitchen
+    addDoor(Point2D(620, 254), Point2D(620, 310), -1); // Study (opens right into Study)
 
-    // Furniture
-    Furniture oval;
-    oval.id = g_state.nextEntityId++;
-    oval.type = FURN_ELLIPSE_TABLE;
-    oval.center = Point2D(620, 454);
-    oval.width = 96.0;
-    oval.height = 54.0;
-    oval.color = Colors::FURNITURE;
-    g_state.furnitures.push_back(oval);
+    // Windows (Blue)
+    auto addWin = [&](Point2D p1, Point2D p2) {
+        WindowOpening w;
+        w.id        = g_state.nextEntityId++;
+        w.p1        = p1;
+        w.p2        = p2;
+        w.thickness = 6;
+        w.color     = Colors::WINDOW_BLUE;
+        g_state.windows.push_back(w);
+    };
 
-    Furniture table;
-    table.id = g_state.nextEntityId++;
-    table.type = FURN_ROUND_TABLE;
-    table.center = Point2D(620, 284);
-    table.radius = 36.0;
-    table.color = Colors::FURNITURE;
-    g_state.furnitures.push_back(table);
+    addWin(Point2D(420, 164), Point2D(560, 164)); // Living front
+    addWin(Point2D(280, 644), Point2D(420, 644)); // Bedroom 1 top
+    addWin(Point2D(740, 644), Point2D(880, 644)); // Kitchen top
+    addWin(Point2D(940, 224), Point2D(940, 344)); // Study right
 
-    Furniture closet;
-    closet.id = g_state.nextEntityId++;
-    closet.type = FURN_CLOSET;
-    closet.center = Point2D(340, 504);
-    closet.width = 120.0;
-    closet.height = 40.0;
-    closet.color = Colors::FURNITURE;
-    g_state.furnitures.push_back(closet);
+    // Furniture (Closet + Round Table + Oval Dining Table + Oval Sink)
+    Furniture sofa;
+    sofa.id = g_state.nextEntityId++;
+    sofa.type = FURN_CLOSET;
+    sofa.center = Point2D(280, 304);
+    sofa.width = 48.0;
+    sofa.height = 110.0;
+    g_state.furnitures.push_back(sofa);
 
-    // Initial pastel fill seeds
-    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 240, 240, Colors::ROOM_CREAM));
-    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 520, 240, Colors::ROOM_BLUE));
+    Furniture coffeeTable;
+    coffeeTable.id = g_state.nextEntityId++;
+    coffeeTable.type = FURN_ROUND_TABLE;
+    coffeeTable.center = Point2D(420, 304);
+    coffeeTable.radius = 36.0;
+    g_state.furnitures.push_back(coffeeTable);
 
-    g_state.statusMessage = "Day 4 Ready: Select (7) to Move/Rotate(Q/E)/Scale(+/-)/Flip(F), or Clip(C)";
+    Furniture wardrobe;
+    wardrobe.id = g_state.nextEntityId++;
+    wardrobe.type = FURN_CLOSET;
+    wardrobe.center = Point2D(340, 584);
+    wardrobe.width = 130.0;
+    wardrobe.height = 40.0;
+    g_state.furnitures.push_back(wardrobe);
+
+    Furniture sink;
+    sink.id = g_state.nextEntityId++;
+    sink.type = FURN_SINK;
+    sink.center = Point2D(580, 564);
+    sink.width = 66.0;
+    sink.height = 42.0;
+    g_state.furnitures.push_back(sink);
+
+    Furniture diningTable;
+    diningTable.id = g_state.nextEntityId++;
+    diningTable.type = FURN_ELLIPSE_TABLE;
+    diningTable.center = Point2D(800, 534);
+    diningTable.width = 116.0;
+    diningTable.height = 64.0;
+    g_state.furnitures.push_back(diningTable);
+
+    Furniture studyDesk;
+    studyDesk.id = g_state.nextEntityId++;
+    studyDesk.type = FURN_CLOSET;
+    studyDesk.center = Point2D(840, 294);
+    studyDesk.width = 50.0;
+    studyDesk.height = 104.0;
+    g_state.furnitures.push_back(studyDesk);
+
+    // Pastel Flood Fill seeds for all 5 rooms
+    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 260, 200, Colors::ROOM_BLUE));
+    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 260, 440, Colors::ROOM_CREAM));
+    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 530, 440, Colors::ROOM_PINK));
+    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 700, 440, Colors::ROOM_GREEN));
+    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 660, 200, Colors::ROOM_PURPLE));
+
+    g_state.statusMessage = "Future_Apartment loaded! (M: Sample, D: Dimension, C/K: Clip, Z/Y: Undo/Redo)";
 }
 
 // ============================================================================
-// Cohen-Sutherland Clipped Segment Drawing Helper (TV1 - Day 4)
+// Cohen-Sutherland Clipped Segment Drawing Helper
 // ============================================================================
 static void drawSegmentClipped(const Point2D& p1, const Point2D& p2,
                                int thickness, const Color& color) {
@@ -633,11 +780,12 @@ static void drawSegmentClipped(const Point2D& p1, const Point2D& p2,
         return;
     }
 
-    // Draw faint dashed ghost line for the unclipped segment so clipped parts are visually verifiable
-    drawDashedLineBresenham(g_canvas,
-                            toPixel(p1.x), toPixel(p1.y),
-                            toPixel(p2.x), toPixel(p2.y),
-                            Colors::GRID_MAJOR, 4, 6);
+    if (g_showClippedGhost) {
+        drawDashedLineBresenham(g_canvas,
+                                toPixel(p1.x), toPixel(p1.y),
+                                toPixel(p2.x), toPixel(p2.y),
+                                Colors::GRID_MAJOR, 4, 6);
+    }
 
     Point2D cp1, cp2;
     if (clipCohenSutherland(p1, p2, g_state.clipWindow, cp1, cp2)) {
@@ -676,7 +824,6 @@ static void drawStructuralBoundariesForFill() {
 }
 
 static void drawFinalEntities() {
-    // 1. Walls (with Cohen-Sutherland filter when Clip is ON)
     for (size_t i = 0; i < g_state.walls.size(); ++i) {
         const Wall& w = g_state.walls[i];
         Color col = w.selected ? Colors::SELECT_HL : w.color;
@@ -687,14 +834,12 @@ static void drawFinalEntities() {
         }
     }
 
-    // 2. Windows
     for (size_t i = 0; i < g_state.windows.size(); ++i) {
         const WindowOpening& win = g_state.windows[i];
         Color col = win.selected ? Colors::SELECT_HL : win.color;
         drawSegmentClipped(win.p1, win.p2, win.thickness, col);
     }
 
-    // 3. Doors (threshold + open leaf + Midpoint 1/4 swing arc)
     for (size_t i = 0; i < g_state.doors.size(); ++i) {
         const Door& d = g_state.doors[i];
         Color col = d.selected ? Colors::SELECT_HL : d.color;
@@ -712,7 +857,6 @@ static void drawFinalEntities() {
         }
     }
 
-    // 4. Furniture (supports rotation via 3x3 matrix + Cohen-Sutherland clipping)
     for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
         const Furniture& f = g_state.furnitures[i];
         Color col = f.selected ? Colors::SELECT_HL : f.color;
@@ -775,13 +919,60 @@ static void drawLivePreviews() {
                                     toPixel(g_wallStartPt.x), toPixel(g_wallStartPt.y),
                                     curX, curY, Colors::WINDOW_BLUE, 8, 5);
         }
-    } else if (g_state.activeTool == TOOL_ROOM && g_state.isDragging) {
+    } else if ((g_state.activeTool == TOOL_ROOM || g_state.activeTool == TOOL_CLIP_EDIT) && g_state.isDragging) {
         int x1 = toPixel(g_state.dragStartPos.x);
         int y1 = toPixel(g_state.dragStartPos.y);
-        drawDashedLineBresenham(g_canvas, x1, y1, curX, y1, Colors::WINDOW_BLUE, 8, 5);
-        drawDashedLineBresenham(g_canvas, curX, y1, curX, curY, Colors::WINDOW_BLUE, 8, 5);
-        drawDashedLineBresenham(g_canvas, curX, curY, x1, curY, Colors::WINDOW_BLUE, 8, 5);
-        drawDashedLineBresenham(g_canvas, x1, curY, x1, y1, Colors::WINDOW_BLUE, 8, 5);
+        Color col = (g_state.activeTool == TOOL_CLIP_EDIT) ? Colors::CLIP_BORDER : Colors::WINDOW_BLUE;
+        drawDashedLineBresenham(g_canvas, x1, y1, curX, y1, col, 8, 5);
+        drawDashedLineBresenham(g_canvas, curX, y1, curX, curY, col, 8, 5);
+        drawDashedLineBresenham(g_canvas, curX, curY, x1, curY, col, 8, 5);
+        drawDashedLineBresenham(g_canvas, x1, curY, x1, y1, col, 8, 5);
+    }
+}
+
+// ============================================================================
+// Dimension Overlay (TV3 - Day 5)
+// ============================================================================
+static void renderDimensions() {
+    if (!g_state.showDimensions) return;
+
+    const Color pillBg(255, 255, 255);
+    const Color pillBorder(148, 163, 184);
+
+    for (size_t i = 0; i < g_state.walls.size(); ++i) {
+        const Wall& w = g_state.walls[i];
+        Point2D p1 = w.p1;
+        Point2D p2 = w.p2;
+
+        if (g_state.clipWindow.enabled) {
+            if (!clipCohenSutherland(w.p1, w.p2, g_state.clipWindow, p1, p2)) {
+                continue;
+            }
+        }
+
+        double lenPx = pointDist(p1, p2);
+        if (lenPx < 15.0) continue;
+
+        double lenMeters = lenPx / PIXELS_PER_METER;
+        char buf[24];
+        std::snprintf(buf, sizeof(buf), "%.1fm", lenMeters);
+
+        double mx = (p1.x + p2.x) * 0.5;
+        double my = (p1.y + p2.y) * 0.5;
+        double ux = (p2.x - p1.x) / lenPx;
+        double uy = (p2.y - p1.y) / lenPx;
+
+        // Offset slightly along perpendicular normal so text doesn't collide with wall
+        double nx = -uy;
+        double ny =  ux;
+        int tx = toPixel(mx + nx * 16.0) - 14;
+        int ty = toPixel(my + ny * 16.0) - 5;
+
+        Rect pill(tx - 3, ty - 3, 38, 16);
+        drawRectFilledGL(pill, pillBg);
+        drawRectBorderGL(pill, pillBorder, 1.0f);
+        drawText(static_cast<float>(tx), static_cast<float>(ty + 1),
+                 buf, Colors::WINDOW_BLUE, GLUT_BITMAP_HELVETICA_10);
     }
 }
 
@@ -795,7 +986,7 @@ static void display() {
     // Layer 1: Clear PixelBuffer
     g_canvas.clearCanvas(Colors::CANVAS_BG);
 
-    // Layer 2 & 3: When clipping is OFF, run Flood Fill cleanly inside closed boundaries
+    // Layer 2 & 3: Flood Fill when Clipping is OFF
     if (!g_state.clipWindow.enabled) {
         drawStructuralBoundariesForFill();
         for (size_t i = 0; i < g_state.roomSeeds.size(); ++i) {
@@ -823,17 +1014,18 @@ static void display() {
     // Flush PixelBuffer
     g_canvas.render();
 
-    // Layer 7: Room Labels
+    // Layer 7: Room Labels & Dimensions
     for (size_t i = 0; i < g_state.roomLabels.size(); ++i) {
         const RoomLabel& lbl = g_state.roomLabels[i];
         if (!g_state.clipWindow.enabled || isPointInClipWindow(lbl.pos.x, lbl.pos.y, g_state.clipWindow)) {
-            drawText(static_cast<float>(lbl.pos.x - 24.0),
+            drawText(static_cast<float>(lbl.pos.x - 28.0),
                      static_cast<float>(lbl.pos.y - 4.0),
                      lbl.text, Colors::BLACK, GLUT_BITMAP_HELVETICA_12);
         }
     }
+    renderDimensions();
 
-    // Clipping Window border overlay
+    // Clipping Window border & interactive corner handles
     if (g_state.clipWindow.enabled) {
         Rect clipRect(
             g_state.clipWindow.xmin,
@@ -842,14 +1034,23 @@ static void display() {
             g_state.clipWindow.ymax - g_state.clipWindow.ymin
         );
         drawRectBorderGL(clipRect, Colors::CLIP_BORDER, 2.0f);
-        drawText(static_cast<float>(clipRect.x + 6),
+
+        // 4 draggable corner handles
+        const int hs = 10;
+        const int hx[4] = { g_state.clipWindow.xmin, g_state.clipWindow.xmax, g_state.clipWindow.xmax, g_state.clipWindow.xmin };
+        const int hy[4] = { g_state.clipWindow.ymin, g_state.clipWindow.ymin, g_state.clipWindow.ymax, g_state.clipWindow.ymax };
+        for (int i = 0; i < 4; ++i) {
+            drawRectFilledGL(Rect(hx[i] - hs / 2, hy[i] - hs / 2, hs, hs), Colors::CLIP_BORDER);
+        }
+
+        drawText(static_cast<float>(clipRect.x + 8),
                  static_cast<float>(clipRect.y + clipRect.h - 16),
-                 "Clipping Window (Cohen-Sutherland)",
+                 "Clipping Window (Drag corners | K: Redraw | H: Ghost)",
                  Colors::CLIP_BORDER,
                  GLUT_BITMAP_HELVETICA_12);
     }
 
-    // Layer 8: UI Toolbar & Palette
+    // Layer 8: Topbar, Bottom Toolbar & Palette UI
     g_ui.render(g_state, g_winWidth, g_winHeight);
 
     glutSwapBuffers();
@@ -891,10 +1092,40 @@ static void handleFillClick(int cx, int cy) {
         return;
     }
 
+    g_history.pushSnapshot(g_state);
     g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, cx, cy, g_state.activeFillColor));
     char buf[96];
     std::snprintf(buf, sizeof(buf), "Filled room (%d pixels) with Flood Fill BFS", res.pixelsFilled);
     g_state.statusMessage = buf;
+}
+
+static void performUndo() {
+    if (g_history.undo(g_state)) {
+        g_state.statusMessage = "Undo completed";
+    } else {
+        g_state.statusMessage = "Nothing to Undo";
+    }
+}
+
+static void performRedo() {
+    if (g_history.redo(g_state)) {
+        g_state.statusMessage = "Redo completed";
+    } else {
+        g_state.statusMessage = "Nothing to Redo";
+    }
+}
+
+static void performReset() {
+    g_history.pushSnapshot(g_state);
+    g_state.walls.clear();
+    g_state.doors.clear();
+    g_state.windows.clear();
+    g_state.furnitures.clear();
+    g_state.roomSeeds.clear();
+    g_state.roomLabels.clear();
+    clearSelection();
+    g_state.nextRoomNumber = 1;
+    g_state.statusMessage = "Canvas Reset (Press Z / Undo to restore)";
 }
 
 static void mouse(int button, int state, int x, int y) {
@@ -936,6 +1167,16 @@ static void mouse(int button, int state, int x, int y) {
                 g_wallPendingStart = false;
                 g_state.isDragging = false;
                 g_draggingSelected = false;
+                g_clipHandleDrag   = -1;
+
+                if (clickedId == BTN_UNDO) {
+                    performUndo();
+                } else if (clickedId == BTN_REDO) {
+                    performRedo();
+                } else if (clickedId == BTN_RESET) {
+                    performReset();
+                }
+
                 if (g_state.activeTool != TOOL_SELECT) {
                     clearSelection();
                 }
@@ -945,9 +1186,24 @@ static void mouse(int button, int state, int x, int y) {
 
             if (!g_state.cursorInCanvas) return;
 
+            // Priority check: dragging one of the 4 Clipping Window corner handles
+            int handle = hitTestClipHandle(canvasPt);
+            if (handle >= 0) {
+                g_clipHandleDrag = handle;
+                g_state.statusMessage = "Resizing Clipping Window...";
+                glutPostRedisplay();
+                return;
+            }
+
             switch (g_state.activeTool) {
+                case TOOL_CLIP_EDIT:
+                    g_state.isDragging = true;
+                    g_state.dragStartPos = g_state.cursorSnappedPos;
+                    break;
+
                 case TOOL_SELECT:
                     if (selectObjectAt(canvasPt)) {
+                        g_history.pushSnapshot(g_state);
                         g_draggingSelected = true;
                         g_lastDragPos = g_state.cursorSnappedPos;
                     }
@@ -956,6 +1212,7 @@ static void mouse(int button, int state, int x, int y) {
                 case TOOL_WALL:
                     if (g_wallPendingStart) {
                         if (pointDist(g_wallStartPt, g_state.cursorSnappedPos) >= 4.0) {
+                            g_history.pushSnapshot(g_state);
                             g_state.walls.push_back(Wall(g_state.nextEntityId++,
                                                          g_wallStartPt,
                                                          g_state.cursorSnappedPos, 6));
@@ -993,13 +1250,31 @@ static void mouse(int button, int state, int x, int y) {
                     break;
             }
         } else if (state == GLUT_UP) {
+            if (g_clipHandleDrag >= 0) {
+                g_clipHandleDrag = -1;
+                g_state.statusMessage = "Clipping Window updated";
+            }
             if (g_draggingSelected) {
                 g_draggingSelected = false;
             }
             if (g_state.isDragging && g_state.cursorInCanvas) {
                 Point2D endPt = g_state.cursorSnappedPos;
-                if (g_state.activeTool == TOOL_WALL) {
+                if (g_state.activeTool == TOOL_CLIP_EDIT) {
+                    int x1 = toPixel(std::min(g_state.dragStartPos.x, endPt.x));
+                    int y1 = toPixel(std::min(g_state.dragStartPos.y, endPt.y));
+                    int x2 = toPixel(std::max(g_state.dragStartPos.x, endPt.x));
+                    int y2 = toPixel(std::max(g_state.dragStartPos.y, endPt.y));
+                    if ((x2 - x1) >= 40 && (y2 - y1) >= 40) {
+                        g_state.clipWindow.enabled = true;
+                        g_state.clipWindow.xmin = x1;
+                        g_state.clipWindow.ymin = y1;
+                        g_state.clipWindow.xmax = x2;
+                        g_state.clipWindow.ymax = y2;
+                        g_state.statusMessage = "Updated Clipping Window (Cohen-Sutherland)";
+                    }
+                } else if (g_state.activeTool == TOOL_WALL) {
                     if (pointDist(g_state.dragStartPos, endPt) >= 6.0) {
+                        g_history.pushSnapshot(g_state);
                         g_state.walls.push_back(Wall(g_state.nextEntityId++,
                                                      g_state.dragStartPos, endPt, 6));
                         g_state.statusMessage = "Added Wall (Bresenham)";
@@ -1012,6 +1287,7 @@ static void mouse(int button, int state, int x, int y) {
                     double w = std::fabs(endPt.x - g_state.dragStartPos.x);
                     double h = std::fabs(endPt.y - g_state.dragStartPos.y);
                     if (w >= 20.0 && h >= 20.0) {
+                        g_history.pushSnapshot(g_state);
                         double x1 = std::min(g_state.dragStartPos.x, endPt.x);
                         double y1 = std::min(g_state.dragStartPos.y, endPt.y);
                         double x2 = std::max(g_state.dragStartPos.x, endPt.x);
@@ -1047,11 +1323,17 @@ static void motion(int x, int y) {
     g_state.cursorSnappedPos = applySnapIfEnabled(canvasPt);
     g_state.cursorInCanvas   = g_canvas.isInsideCanvasRegion(cx, cy);
 
+    if (g_clipHandleDrag >= 0) {
+        updateClipHandle(g_clipHandleDrag, g_state.cursorSnappedPos);
+        glutPostRedisplay();
+        return;
+    }
+
     if (g_draggingSelected && g_state.cursorInCanvas) {
         double dx = g_state.cursorSnappedPos.x - g_lastDragPos.x;
         double dy = g_state.cursorSnappedPos.y - g_lastDragPos.y;
         if (std::fabs(dx) > 1e-6 || std::fabs(dy) > 1e-6) {
-            translateSelected(dx, dy);
+            translateSelected(dx, dy, false);
             g_lastDragPos = g_state.cursorSnappedPos;
         }
     }
@@ -1088,6 +1370,24 @@ static void keyboard(unsigned char key, int x, int y) {
                 std::exit(0);
             }
             break;
+
+        case 8:   // Backspace
+        case 127: // Delete
+            deleteSelected();
+            break;
+
+        case 26:  // Ctrl+Z
+        case 'z':
+        case 'Z':
+            performUndo();
+            break;
+
+        case 25:  // Ctrl+Y
+        case 'y':
+        case 'Y':
+            performRedo();
+            break;
+
         case 9: // Tab -> cycle furniture type
             if (g_state.activeFurnitureType == FURN_CLOSET) {
                 g_state.activeFurnitureType = FURN_ROUND_TABLE;
@@ -1125,7 +1425,7 @@ static void keyboard(unsigned char key, int x, int y) {
             reflectSelected();
             break;
 
-        // Toggles
+        // Toggles & modes
         case 'g':
         case 'G':
             g_state.showGrid = !g_state.showGrid;
@@ -1139,16 +1439,28 @@ static void keyboard(unsigned char key, int x, int y) {
         case 'c':
         case 'C':
             g_state.clipWindow.enabled = !g_state.clipWindow.enabled;
-            g_state.statusMessage = g_state.clipWindow.enabled ? "Clipping Window ON (Cohen-Sutherland)" : "Clipping Window OFF";
+            g_state.statusMessage = g_state.clipWindow.enabled ? "Clipping Window ON (Drag red corners to resize)" : "Clipping Window OFF";
+            break;
+        case 'k':
+        case 'K':
+            g_state.clipWindow.enabled = true;
+            g_state.activeTool = TOOL_CLIP_EDIT;
+            clearSelection();
+            g_state.statusMessage = "Drag on canvas to draw a new Clipping Window";
+            break;
+        case 'h':
+        case 'H':
+            g_showClippedGhost = !g_showClippedGhost;
+            g_state.statusMessage = g_showClippedGhost ? "Clipped-out dashed ghost lines ON" : "Clipped-out lines HIDDEN";
             break;
         case 'd':
         case 'D':
             g_state.showDimensions = !g_state.showDimensions;
-            g_state.statusMessage = g_state.showDimensions ? "Dimension ON" : "Dimension OFF";
+            g_state.statusMessage = g_state.showDimensions ? "Dimension ON (20px = 1.0m)" : "Dimension OFF";
             break;
-        case 't':
-        case 'T':
-            loadShowcase();
+        case 'm':
+        case 'M':
+            loadSampleApartment(true);
             break;
 
         // Tool shortcuts
@@ -1178,10 +1490,10 @@ static void specialKeys(int key, int x, int y) {
     }
 
     switch (key) {
-        case GLUT_KEY_UP:    translateSelected(0.0,  step); g_state.statusMessage = "Translated UP";    break;
-        case GLUT_KEY_DOWN:  translateSelected(0.0, -step); g_state.statusMessage = "Translated DOWN";  break;
-        case GLUT_KEY_LEFT:  translateSelected(-step, 0.0); g_state.statusMessage = "Translated LEFT";  break;
-        case GLUT_KEY_RIGHT: translateSelected( step, 0.0); g_state.statusMessage = "Translated RIGHT"; break;
+        case GLUT_KEY_UP:    translateSelected(0.0,  step, true); g_state.statusMessage = "Translated UP";    break;
+        case GLUT_KEY_DOWN:  translateSelected(0.0, -step, true); g_state.statusMessage = "Translated DOWN";  break;
+        case GLUT_KEY_LEFT:  translateSelected(-step, 0.0, true); g_state.statusMessage = "Translated LEFT";  break;
+        case GLUT_KEY_RIGHT: translateSelected( step, 0.0, true); g_state.statusMessage = "Translated RIGHT"; break;
         default:
             break;
     }
@@ -1194,12 +1506,12 @@ int main(int argc, char** argv) {
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
     glutInitWindowSize(WINDOW_WIDTH, WINDOW_HEIGHT);
     glutInitWindowPosition(80, 40);
-    glutCreateWindow("FloorPlan 2D - Do Hoa May Tinh");
+    glutCreateWindow("FloorPlan 2D - Future_Apartment");
 
     glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
     g_canvas.init(WINDOW_WIDTH, WINDOW_HEIGHT);
     g_ui.layout(WINDOW_WIDTH, WINDOW_HEIGHT);
-    loadShowcase();
+    loadSampleApartment(false);
 
     glutDisplayFunc(display);
     glutReshapeFunc(reshape);

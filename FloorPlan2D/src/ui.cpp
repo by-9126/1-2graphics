@@ -348,10 +348,9 @@ bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonI
 
     switch (outClickedId) {
         case BTN_UNDO:
-            state.statusMessage = "Undo (coming in Day 5)";
-            break;
         case BTN_REDO:
-            state.statusMessage = "Redo (coming in Day 5)";
+        case BTN_RESET:
+            // Handled by main.cpp with HistoryManager
             break;
         case BTN_GRID:
             state.showGrid = !state.showGrid;
@@ -359,19 +358,7 @@ bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonI
             break;
         case BTN_CLIP:
             state.clipWindow.enabled = !state.clipWindow.enabled;
-            state.statusMessage = state.clipWindow.enabled ? "Clipping Window ON" : "Clipping Window OFF";
-            break;
-        case BTN_RESET:
-            state.walls.clear();
-            state.doors.clear();
-            state.windows.clear();
-            state.furnitures.clear();
-            state.roomSeeds.clear();
-            state.roomLabels.clear();
-            state.selectedType = SEL_NONE;
-            state.selectedId = -1;
-            state.nextRoomNumber = 1;
-            state.statusMessage = "Canvas Reset";
+            state.statusMessage = state.clipWindow.enabled ? "Clipping Window ON (Drag red corners to resize)" : "Clipping Window OFF";
             break;
         case BTN_ROOM:
             state.activeTool = TOOL_ROOM;
