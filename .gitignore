@@ -1,0 +1,15 @@
+# Build artifacts
+FloorPlan2D/build/
+*.exe
+*.o
+*.obj
+*.pdb
+*.ilk
+
+# IDE / OS files
+.vscode/
+.vs/
+*.layout
+*.depend
+Thumbs.db
+.DS_Store

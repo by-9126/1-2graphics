@@ -1,0 +1,334 @@
+#include "ui.h"
+
+#include <GL/glut.h>
+#include <cstdio>
+
+namespace fp2d {
+
+namespace {
+    const Color UI_BAR_BG      ( 15,  23,  42); // Slate 900
+    const Color UI_BAR_BORDER  ( 51,  65,  85); // Slate 700
+    const Color UI_BTN_NORMAL  ( 30,  41,  59); // Slate 800
+    const Color UI_BTN_HOVER   ( 51,  65,  85); // Slate 700
+    const Color UI_BTN_BORDER  ( 71,  85, 105); // Slate 600
+    const Color UI_TEXT_LIGHT  (241, 245, 249); // Slate 100
+    const Color UI_TEXT_MUTED  (148, 163, 184); // Slate 400
+    const Color UI_ACCENT_BLUE ( 37,  99, 235);
+    const Color UI_ACCENT_GREEN( 16, 185, 129);
+    const Color UI_ACCENT_RED  (220,  38,  38);
+    const Color UI_ACCENT_AMBER(217, 119,   6);
+
+    void setGLColor(const Color& c) {
+        glColor3ub(c.r, c.g, c.b);
+    }
+
+    int measureTextWidth(const std::string& text, void* font) {
+        int width = 0;
+        for (size_t i = 0; i < text.size(); ++i) {
+            width += glutBitmapWidth(font, static_cast<unsigned char>(text[i]));
+        }
+        return width;
+    }
+}
+
+bool isPointInRect(int px, int py, const Rect& rect) {
+    return px >= rect.x && px <= (rect.x + rect.w) &&
+           py >= rect.y && py <= (rect.y + rect.h);
+}
+
+void drawText(float x, float y, const std::string& text, const Color& color, void* font) {
+    void* activeFont = (font != NULL) ? font : GLUT_BITMAP_HELVETICA_12;
+    setGLColor(color);
+    glRasterPos2f(x, y);
+    for (size_t i = 0; i < text.size(); ++i) {
+        glutBitmapCharacter(activeFont, static_cast<unsigned char>(text[i]));
+    }
+}
+
+void drawRectFilledGL(const Rect& rect, const Color& color) {
+    setGLColor(color);
+    glBegin(GL_QUADS);
+        glVertex2i(rect.x, rect.y);
+        glVertex2i(rect.x + rect.w, rect.y);
+        glVertex2i(rect.x + rect.w, rect.y + rect.h);
+        glVertex2i(rect.x, rect.y + rect.h);
+    glEnd();
+}
+
+void drawRectBorderGL(const Rect& rect, const Color& color, float lineWidth) {
+    setGLColor(color);
+    glLineWidth(lineWidth);
+    glBegin(GL_LINE_LOOP);
+        glVertex2i(rect.x, rect.y);
+        glVertex2i(rect.x + rect.w, rect.y);
+        glVertex2i(rect.x + rect.w, rect.y + rect.h);
+        glVertex2i(rect.x, rect.y + rect.h);
+    glEnd();
+    glLineWidth(1.0f);
+}
+
+void drawButton(const UIButton& btn, bool isActive, bool isHovered) {
+    Color bg = UI_BTN_NORMAL;
+    Color border = UI_BTN_BORDER;
+
+    if (isActive) {
+        bg = btn.accentColor;
+        border = UI_TEXT_LIGHT;
+    } else if (isHovered) {
+        bg = UI_BTN_HOVER;
+        border = btn.accentColor;
+    }
+
+    drawRectFilledGL(btn.bounds, bg);
+    drawRectBorderGL(btn.bounds, border, isActive ? 2.0f : 1.0f);
+
+    void* font = GLUT_BITMAP_HELVETICA_12;
+    int textW = measureTextWidth(btn.label, font);
+    float textX = static_cast<float>(btn.bounds.x + (btn.bounds.w - textW) / 2);
+    float textY = static_cast<float>(btn.bounds.y + (btn.bounds.h - 10) / 2);
+    drawText(textX, textY, btn.label, UI_TEXT_LIGHT, font);
+}
+
+UIManager::UIManager()
+    : m_hoveredId(BTN_NONE) {
+    layout(WINDOW_WIDTH, WINDOW_HEIGHT);
+}
+
+void UIManager::layout(int windowWidth, int windowHeight) {
+    m_topButtons.clear();
+    m_bottomButtons.clear();
+
+    // --- Topbar Layout: y in [windowHeight - TOPBAR_HEIGHT, windowHeight] ---
+    int topY = windowHeight - TOPBAR_HEIGHT + 10;
+    int topBtnH = TOPBAR_HEIGHT - 20; // 32px
+    int topBtnW = 78;
+    int gap = 10;
+
+    // Place Topbar action buttons starting after the app title on the left
+    int startX = 210;
+    m_topButtons.push_back(UIButton(BTN_UNDO,  "Undo",  Rect(startX + (topBtnW + gap) * 0, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
+    m_topButtons.push_back(UIButton(BTN_REDO,  "Redo",  Rect(startX + (topBtnW + gap) * 1, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
+    m_topButtons.push_back(UIButton(BTN_GRID,  "Grid",  Rect(startX + (topBtnW + gap) * 2, topY, topBtnW, topBtnH), true,  UI_ACCENT_GREEN));
+    m_topButtons.push_back(UIButton(BTN_CLIP,  "Clip",  Rect(startX + (topBtnW + gap) * 3, topY, topBtnW, topBtnH), true,  UI_ACCENT_AMBER));
+    m_topButtons.push_back(UIButton(BTN_RESET, "Reset", Rect(startX + (topBtnW + gap) * 4, topY, topBtnW, topBtnH), false, UI_ACCENT_RED));
+
+    // --- Bottom Toolbar Layout: y in [0, BOTTOMBAR_HEIGHT] ---
+    int botY = 12;
+    int botBtnH = BOTTOMBAR_HEIGHT - 24; // 40px
+    int botBtnW = 96;
+    int botGap = 12;
+    int numBotBtns = 8;
+    int totalBotW = numBotBtns * botBtnW + (numBotBtns - 1) * botGap;
+    int botStartX = (windowWidth - totalBotW) / 2;
+    if (botStartX < 16) {
+        botStartX = 16;
+    }
+
+    m_bottomButtons.push_back(UIButton(BTN_ROOM,      "Room",      Rect(botStartX + (botBtnW + botGap) * 0, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
+    m_bottomButtons.push_back(UIButton(BTN_WALL,      "Wall",      Rect(botStartX + (botBtnW + botGap) * 1, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
+    m_bottomButtons.push_back(UIButton(BTN_DOOR,      "Door",      Rect(botStartX + (botBtnW + botGap) * 2, botY, botBtnW, botBtnH), true, Colors::DOOR_ORANGE));
+    m_bottomButtons.push_back(UIButton(BTN_WINDOW,    "Window",    Rect(botStartX + (botBtnW + botGap) * 3, botY, botBtnW, botBtnH), true, Colors::WINDOW_BLUE));
+    m_bottomButtons.push_back(UIButton(BTN_CLOSET,    "Closet",    Rect(botStartX + (botBtnW + botGap) * 4, botY, botBtnW, botBtnH), true, Colors::FURNITURE));
+    m_bottomButtons.push_back(UIButton(BTN_DIMENSION, "Dimension", Rect(botStartX + (botBtnW + botGap) * 5, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
+    m_bottomButtons.push_back(UIButton(BTN_FILL,      "Fill",      Rect(botStartX + (botBtnW + botGap) * 6, botY, botBtnW, botBtnH), true, UI_ACCENT_AMBER));
+    m_bottomButtons.push_back(UIButton(BTN_SELECT,    "Select",    Rect(botStartX + (botBtnW + botGap) * 7, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
+}
+
+bool UIManager::isButtonActive(const UIButton& btn, const AppState& state) const {
+    switch (btn.id) {
+        case BTN_GRID:      return state.showGrid;
+        case BTN_CLIP:      return state.clipWindow.enabled;
+        case BTN_DIMENSION: return state.showDimensions;
+        case BTN_ROOM:      return state.activeTool == TOOL_ROOM;
+        case BTN_WALL:      return state.activeTool == TOOL_WALL;
+        case BTN_DOOR:      return state.activeTool == TOOL_DOOR;
+        case BTN_WINDOW:    return state.activeTool == TOOL_WINDOW;
+        case BTN_CLOSET:    return state.activeTool == TOOL_CLOSET;
+        case BTN_FILL:      return state.activeTool == TOOL_FILL;
+        case BTN_SELECT:    return state.activeTool == TOOL_SELECT;
+        default:            return false;
+    }
+}
+
+std::string UIManager::getToolName(ToolMode tool) const {
+    switch (tool) {
+        case TOOL_SELECT:    return "Select";
+        case TOOL_ROOM:      return "Room";
+        case TOOL_WALL:      return "Wall";
+        case TOOL_DOOR:      return "Door";
+        case TOOL_WINDOW:    return "Window";
+        case TOOL_CLOSET:    return "Closet";
+        case TOOL_FILL:      return "Fill";
+        case TOOL_CLIP_EDIT: return "Clip Window";
+        default:             return "Unknown";
+    }
+}
+
+void UIManager::render(const AppState& state, int windowWidth, int windowHeight) const {
+    // Topbar background & bottom border
+    Rect topBar(0, windowHeight - TOPBAR_HEIGHT, windowWidth, TOPBAR_HEIGHT);
+    drawRectFilledGL(topBar, UI_BAR_BG);
+    drawRectBorderGL(Rect(0, windowHeight - TOPBAR_HEIGHT, windowWidth, 1), UI_BAR_BORDER);
+
+    // App Title on left of Topbar
+    drawText(18.0f, static_cast<float>(windowHeight - TOPBAR_HEIGHT + 21),
+             "FloorPlan 2D", UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_18);
+
+    // Render Topbar buttons
+    for (size_t i = 0; i < m_topButtons.size(); ++i) {
+        const UIButton& btn = m_topButtons[i];
+        drawButton(btn, isButtonActive(btn, state), btn.id == m_hoveredId);
+    }
+
+    // Live coordinates & status on right side of Topbar
+    char hudBuf[160];
+    if (state.cursorInCanvas) {
+        std::snprintf(hudBuf, sizeof(hudBuf),
+                      "Tool: %s | Pos: (%d, %d) | Snap: (%d, %d) | Grid: %dpx",
+                      getToolName(state.activeTool).c_str(),
+                      static_cast<int>(state.cursorCanvasPos.x),
+                      static_cast<int>(state.cursorCanvasPos.y),
+                      static_cast<int>(state.cursorSnappedPos.x),
+                      static_cast<int>(state.cursorSnappedPos.y),
+                      state.gridSize);
+    } else {
+        std::snprintf(hudBuf, sizeof(hudBuf),
+                      "Tool: %s | %s",
+                      getToolName(state.activeTool).c_str(),
+                      state.statusMessage.c_str());
+    }
+    int hudW = measureTextWidth(hudBuf, GLUT_BITMAP_HELVETICA_12);
+    float hudX = static_cast<float>(windowWidth - hudW - 18);
+    if (hudX < 660.0f) {
+        hudX = 660.0f;
+    }
+    drawText(hudX, static_cast<float>(windowHeight - TOPBAR_HEIGHT + 21),
+             hudBuf, UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_12);
+
+    // Bottom Toolbar background & top border
+    Rect bottomBar(0, 0, windowWidth, BOTTOMBAR_HEIGHT);
+    drawRectFilledGL(bottomBar, UI_BAR_BG);
+    drawRectBorderGL(Rect(0, BOTTOMBAR_HEIGHT - 1, windowWidth, 1), UI_BAR_BORDER);
+
+    // Render Bottom Toolbar buttons
+    for (size_t i = 0; i < m_bottomButtons.size(); ++i) {
+        const UIButton& btn = m_bottomButtons[i];
+        drawButton(btn, isButtonActive(btn, state), btn.id == m_hoveredId);
+    }
+}
+
+bool UIManager::updateHover(int canvasX, int canvasY) {
+    UIButtonId newHover = BTN_NONE;
+    for (size_t i = 0; i < m_topButtons.size(); ++i) {
+        if (isPointInRect(canvasX, canvasY, m_topButtons[i].bounds)) {
+            newHover = m_topButtons[i].id;
+            break;
+        }
+    }
+    if (newHover == BTN_NONE) {
+        for (size_t i = 0; i < m_bottomButtons.size(); ++i) {
+            if (isPointInRect(canvasX, canvasY, m_bottomButtons[i].bounds)) {
+                newHover = m_bottomButtons[i].id;
+                break;
+            }
+        }
+    }
+    if (newHover != m_hoveredId) {
+        m_hoveredId = newHover;
+        return true;
+    }
+    return false;
+}
+
+bool UIManager::isPointInUI(int canvasX, int canvasY, int windowHeight) const {
+    (void)canvasX;
+    return (canvasY < BOTTOMBAR_HEIGHT) || (canvasY >= windowHeight - TOPBAR_HEIGHT);
+}
+
+bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonId& outClickedId) {
+    outClickedId = BTN_NONE;
+
+    for (size_t i = 0; i < m_topButtons.size(); ++i) {
+        if (isPointInRect(canvasX, canvasY, m_topButtons[i].bounds)) {
+            outClickedId = m_topButtons[i].id;
+            break;
+        }
+    }
+    if (outClickedId == BTN_NONE) {
+        for (size_t i = 0; i < m_bottomButtons.size(); ++i) {
+            if (isPointInRect(canvasX, canvasY, m_bottomButtons[i].bounds)) {
+                outClickedId = m_bottomButtons[i].id;
+                break;
+            }
+        }
+    }
+
+    if (outClickedId == BTN_NONE) {
+        return false;
+    }
+
+    switch (outClickedId) {
+        case BTN_UNDO:
+            state.statusMessage = "Undo (coming in Day 5)";
+            break;
+        case BTN_REDO:
+            state.statusMessage = "Redo (coming in Day 5)";
+            break;
+        case BTN_GRID:
+            state.showGrid = !state.showGrid;
+            state.statusMessage = state.showGrid ? "Grid ON" : "Grid OFF";
+            break;
+        case BTN_CLIP:
+            state.clipWindow.enabled = !state.clipWindow.enabled;
+            state.statusMessage = state.clipWindow.enabled ? "Clipping Window ON" : "Clipping Window OFF";
+            break;
+        case BTN_RESET:
+            state.walls.clear();
+            state.doors.clear();
+            state.windows.clear();
+            state.furnitures.clear();
+            state.roomSeeds.clear();
+            state.selectedType = SEL_NONE;
+            state.selectedId = -1;
+            state.statusMessage = "Canvas Reset";
+            break;
+        case BTN_ROOM:
+            state.activeTool = TOOL_ROOM;
+            state.statusMessage = "Tool: Room";
+            break;
+        case BTN_WALL:
+            state.activeTool = TOOL_WALL;
+            state.statusMessage = "Tool: Wall";
+            break;
+        case BTN_DOOR:
+            state.activeTool = TOOL_DOOR;
+            state.statusMessage = "Tool: Door";
+            break;
+        case BTN_WINDOW:
+            state.activeTool = TOOL_WINDOW;
+            state.statusMessage = "Tool: Window";
+            break;
+        case BTN_CLOSET:
+            state.activeTool = TOOL_CLOSET;
+            state.statusMessage = "Tool: Closet";
+            break;
+        case BTN_DIMENSION:
+            state.showDimensions = !state.showDimensions;
+            state.statusMessage = state.showDimensions ? "Dimension ON" : "Dimension OFF";
+            break;
+        case BTN_FILL:
+            state.activeTool = TOOL_FILL;
+            state.statusMessage = "Tool: Fill";
+            break;
+        case BTN_SELECT:
+            state.activeTool = TOOL_SELECT;
+            state.statusMessage = "Tool: Select";
+            break;
+        default:
+            break;
+    }
+
+    return true;
+}
+
+} // namespace fp2d
