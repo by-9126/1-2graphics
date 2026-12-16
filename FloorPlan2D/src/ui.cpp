@@ -82,6 +82,12 @@ void drawButton(const UIButton& btn, bool isActive, bool isHovered) {
     drawRectFilledGL(btn.bounds, bg);
     drawRectBorderGL(btn.bounds, border, isActive ? 2.0f : 1.0f);
 
+    // Subtle top highlight bar for active buttons
+    if (isActive) {
+        Rect topAccent(btn.bounds.x + 2, btn.bounds.y + btn.bounds.h - 4, btn.bounds.w - 4, 3);
+        drawRectFilledGL(topAccent, UI_TEXT_LIGHT);
+    }
+
     void* font = GLUT_BITMAP_HELVETICA_12;
     int textW = measureTextWidth(btn.label, font);
     float textX = static_cast<float>(btn.bounds.x + (btn.bounds.w - textW) / 2);
@@ -124,14 +130,14 @@ void UIManager::layout(int windowWidth, int windowHeight) {
         botStartX = 16;
     }
 
-    m_bottomButtons.push_back(UIButton(BTN_ROOM,      "Room",      Rect(botStartX + (botBtnW + botGap) * 0, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
-    m_bottomButtons.push_back(UIButton(BTN_WALL,      "Wall",      Rect(botStartX + (botBtnW + botGap) * 1, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
-    m_bottomButtons.push_back(UIButton(BTN_DOOR,      "Door",      Rect(botStartX + (botBtnW + botGap) * 2, botY, botBtnW, botBtnH), true, Colors::DOOR_ORANGE));
-    m_bottomButtons.push_back(UIButton(BTN_WINDOW,    "Window",    Rect(botStartX + (botBtnW + botGap) * 3, botY, botBtnW, botBtnH), true, Colors::WINDOW_BLUE));
-    m_bottomButtons.push_back(UIButton(BTN_CLOSET,    "Closet",    Rect(botStartX + (botBtnW + botGap) * 4, botY, botBtnW, botBtnH), true, Colors::FURNITURE));
-    m_bottomButtons.push_back(UIButton(BTN_DIMENSION, "Dimension", Rect(botStartX + (botBtnW + botGap) * 5, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
-    m_bottomButtons.push_back(UIButton(BTN_FILL,      "Fill",      Rect(botStartX + (botBtnW + botGap) * 6, botY, botBtnW, botBtnH), true, UI_ACCENT_AMBER));
-    m_bottomButtons.push_back(UIButton(BTN_SELECT,    "Select",    Rect(botStartX + (botBtnW + botGap) * 7, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
+    m_bottomButtons.push_back(UIButton(BTN_ROOM,      "Room",        Rect(botStartX + (botBtnW + botGap) * 0, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
+    m_bottomButtons.push_back(UIButton(BTN_WALL,      "Draw wall",   Rect(botStartX + (botBtnW + botGap) * 1, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
+    m_bottomButtons.push_back(UIButton(BTN_DOOR,      "Door",        Rect(botStartX + (botBtnW + botGap) * 2, botY, botBtnW, botBtnH), true, Colors::DOOR_ORANGE));
+    m_bottomButtons.push_back(UIButton(BTN_WINDOW,    "Window",      Rect(botStartX + (botBtnW + botGap) * 3, botY, botBtnW, botBtnH), true, Colors::WINDOW_BLUE));
+    m_bottomButtons.push_back(UIButton(BTN_CLOSET,    "Closet",      Rect(botStartX + (botBtnW + botGap) * 4, botY, botBtnW, botBtnH), true, Colors::FURNITURE));
+    m_bottomButtons.push_back(UIButton(BTN_DIMENSION, "Dimension",   Rect(botStartX + (botBtnW + botGap) * 5, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
+    m_bottomButtons.push_back(UIButton(BTN_FILL,      "Fill",        Rect(botStartX + (botBtnW + botGap) * 6, botY, botBtnW, botBtnH), true, UI_ACCENT_AMBER));
+    m_bottomButtons.push_back(UIButton(BTN_SELECT,    "Select wall", Rect(botStartX + (botBtnW + botGap) * 7, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
 }
 
 bool UIManager::isButtonActive(const UIButton& btn, const AppState& state) const {
