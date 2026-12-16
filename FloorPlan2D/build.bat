@@ -16,7 +16,7 @@ if not exist "build" mkdir build
 
 echo Compiling FloorPlan2D with "%CXX%"...
 "%CXX%" -std=c++11 -Wall -Wextra -DFREEGLUT_STATIC ^
-    src\main.cpp src\canvas.cpp src\ui.cpp src\algo_draw.cpp src\algo_transform.cpp src\algo_fill.cpp ^
+    src\main.cpp src\canvas.cpp src\ui.cpp src\algo_draw.cpp src\algo_transform.cpp src\algo_fill.cpp src\algo_clip.cpp ^
     -o build\FloorPlan2D.exe ^
     -lfreeglut_static -lopengl32 -lglu32 -lwinmm -lgdi32
 
