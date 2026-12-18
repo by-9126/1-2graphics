@@ -4,46 +4,33 @@
 #include "canvas.h"
 #include "types.h"
 
-namespace fp2d {
+namespace mb2d {
 
 // ============================================================================
-// Bresenham Line Algorithms (All 8 Octants)
+// Thuat toan Bresenham ve doan thang (du 8 goc phan tu)
 // ============================================================================
+void veDoanThangBresenham(BangVe& bangVe, int x1, int y1, int x2, int y2, const MauSac& mau);
 
-// Standard 1px Bresenham line algorithm (clipped strictly to Canvas region)
-void drawLineBresenham(Canvas& canvas, int x1, int y1, int x2, int y2, const Color& color);
+void veDoanThangNetDutBresenham(BangVe& bangVe, int x1, int y1, int x2, int y2,
+                                const MauSac& mau, int doDaiNet = 6, int doDaiKhoang = 4);
 
-// Dashed Bresenham line (useful for previews and clipped-out segments)
-void drawDashedLineBresenham(Canvas& canvas, int x1, int y1, int x2, int y2,
-                             const Color& color, int dashLen = 6, int gapLen = 4);
+void veDoanThangDayBresenham(BangVe& bangVe, int x1, int y1, int x2, int y2,
+                             int doDay, const MauSac& mau);
 
-// Thick Bresenham line (for solid architectural walls)
-// Draws a brush square of size thickness x thickness centered on each Bresenham pixel
-void drawThickLineBresenham(Canvas& canvas, int x1, int y1, int x2, int y2,
-                            int thickness, const Color& color);
-
-// Rectangle outline using Bresenham (thick or thin)
-void drawRectBresenham(Canvas& canvas, int x1, int y1, int x2, int y2,
-                       int thickness, const Color& color);
+void veHinhChuNhatBresenham(BangVe& bangVe, int x1, int y1, int x2, int y2,
+                            int doDay, const MauSac& mau);
 
 // ============================================================================
-// Midpoint Circle & Arc Algorithms
+// Thuat toan Midpoint ve hinh tron, cung tron & elip
 // ============================================================================
+void veHinhTronMidpoint(BangVe& bangVe, int tamX, int tamY, int banKinh, const MauSac& mau);
 
-// Full circle using Midpoint algorithm (8-way symmetry)
-void drawCircleMidpoint(Canvas& canvas, int xc, int yc, int radius, const Color& color);
+void veCungTronMidpoint(BangVe& bangVe, int tamX, int tamY, int banKinh,
+                        double gocBatDauDo, double gocKetThucDo,
+                        const MauSac& mau, bool netDut = false);
 
-// Circular arc using Midpoint algorithm with angle filter in degrees [startAngleDeg, endAngleDeg]
-// Angles follow standard math convention: 0 deg = +X (right), 90 deg = +Y (up), CCW positive.
-void drawArcMidpoint(Canvas& canvas, int xc, int yc, int radius,
-                     double startAngleDeg, double endAngleDeg,
-                     const Color& color, bool dashed = false);
+void veElipMidpoint(BangVe& bangVe, int tamX, int tamY, int banKinhX, int banKinhY, const MauSac& mau);
 
-// ============================================================================
-// Midpoint Ellipse Algorithm (Bonus: oval dining table, sink, bathtub)
-// ============================================================================
-void drawEllipseMidpoint(Canvas& canvas, int xc, int yc, int rx, int ry, const Color& color);
-
-} // namespace fp2d
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_ALGO_DRAW_H

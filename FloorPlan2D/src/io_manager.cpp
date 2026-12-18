@@ -3,252 +3,251 @@
 #include <fstream>
 #include <sstream>
 
-namespace fp2d {
+namespace mb2d {
 
-HistoryManager::HistoryManager(size_t maxHistory)
-    : m_maxHistory(maxHistory) {}
+QuanLyLichSu::QuanLyLichSu(size_t soBuocToiDa)
+    : m_soBuocToiDa(soBuocToiDa) {}
 
-StateSnapshot HistoryManager::capture(const AppState& state) {
-    StateSnapshot snap;
-    snap.walls          = state.walls;
-    snap.doors          = state.doors;
-    snap.windows        = state.windows;
-    snap.furnitures     = state.furnitures;
-    snap.roomSeeds      = state.roomSeeds;
-    snap.roomLabels     = state.roomLabels;
-    snap.nextEntityId   = state.nextEntityId;
-    snap.nextRoomNumber = state.nextRoomNumber;
-    return snap;
+BanLuuTrangThai QuanLyLichSu::chupTrangThai(const TrangThaiUngDung& trangThai) {
+    BanLuuTrangThai banLuu;
+    banLuu.dsTuong         = trangThai.dsTuong;
+    banLuu.dsCuaDi         = trangThai.dsCuaDi;
+    banLuu.dsCuaSo         = trangThai.dsCuaSo;
+    banLuu.dsNoiThat       = trangThai.dsNoiThat;
+    banLuu.dsHatGiongPhong = trangThai.dsHatGiongPhong;
+    banLuu.dsNhanPhong     = trangThai.dsNhanPhong;
+    banLuu.maTiepTheo      = trangThai.maTiepTheo;
+    banLuu.soPhongTiepTheo = trangThai.soPhongTiepTheo;
+    return banLuu;
 }
 
-void HistoryManager::restore(const StateSnapshot& snap, AppState& state) {
-    state.walls          = snap.walls;
-    state.doors          = snap.doors;
-    state.windows        = snap.windows;
-    state.furnitures     = snap.furnitures;
-    state.roomSeeds      = snap.roomSeeds;
-    state.roomLabels     = snap.roomLabels;
-    state.nextEntityId   = snap.nextEntityId;
-    state.nextRoomNumber = snap.nextRoomNumber;
+void QuanLyLichSu::khoiPhucTrangThai(const BanLuuTrangThai& banLuu, TrangThaiUngDung& trangThai) {
+    trangThai.dsTuong         = banLuu.dsTuong;
+    trangThai.dsCuaDi         = banLuu.dsCuaDi;
+    trangThai.dsCuaSo         = banLuu.dsCuaSo;
+    trangThai.dsNoiThat       = banLuu.dsNoiThat;
+    trangThai.dsHatGiongPhong = banLuu.dsHatGiongPhong;
+    trangThai.dsNhanPhong     = banLuu.dsNhanPhong;
+    trangThai.maTiepTheo      = banLuu.maTiepTheo;
+    trangThai.soPhongTiepTheo = banLuu.soPhongTiepTheo;
 
-    // Clear selection flags after restoring a snapshot
-    for (size_t i = 0; i < state.walls.size(); ++i)      state.walls[i].selected = false;
-    for (size_t i = 0; i < state.doors.size(); ++i)      state.doors[i].selected = false;
-    for (size_t i = 0; i < state.windows.size(); ++i)    state.windows[i].selected = false;
-    for (size_t i = 0; i < state.furnitures.size(); ++i) state.furnitures[i].selected = false;
-    state.selectedType = SEL_NONE;
-    state.selectedId   = -1;
+    for (size_t i = 0; i < trangThai.dsTuong.size(); ++i)   trangThai.dsTuong[i].dangChon = false;
+    for (size_t i = 0; i < trangThai.dsCuaDi.size(); ++i)   trangThai.dsCuaDi[i].dangChon = false;
+    for (size_t i = 0; i < trangThai.dsCuaSo.size(); ++i)   trangThai.dsCuaSo[i].dangChon = false;
+    for (size_t i = 0; i < trangThai.dsNoiThat.size(); ++i) trangThai.dsNoiThat[i].dangChon = false;
+    trangThai.loaiDangChon = CHON_KHONG;
+    trangThai.maDangChon   = -1;
 }
 
-void HistoryManager::pushSnapshot(const AppState& state) {
-    m_undoStack.push_back(capture(state));
-    if (m_undoStack.size() > m_maxHistory) {
-        m_undoStack.erase(m_undoStack.begin());
+void QuanLyLichSu::luuBanSao(const TrangThaiUngDung& trangThai) {
+    m_nganXepHoanTac.push_back(chupTrangThai(trangThai));
+    if (m_nganXepHoanTac.size() > m_soBuocToiDa) {
+        m_nganXepHoanTac.erase(m_nganXepHoanTac.begin());
     }
-    m_redoStack.clear();
+    m_nganXepLamLai.clear();
 }
 
-bool HistoryManager::undo(AppState& state) {
-    if (m_undoStack.empty()) {
+bool QuanLyLichSu::hoanTac(TrangThaiUngDung& trangThai) {
+    if (m_nganXepHoanTac.empty()) {
         return false;
     }
-    m_redoStack.push_back(capture(state));
-    StateSnapshot prev = m_undoStack.back();
-    m_undoStack.pop_back();
-    restore(prev, state);
+    m_nganXepLamLai.push_back(chupTrangThai(trangThai));
+    BanLuuTrangThai truocDo = m_nganXepHoanTac.back();
+    m_nganXepHoanTac.pop_back();
+    khoiPhucTrangThai(truocDo, trangThai);
     return true;
 }
 
-bool HistoryManager::redo(AppState& state) {
-    if (m_redoStack.empty()) {
+bool QuanLyLichSu::lamLai(TrangThaiUngDung& trangThai) {
+    if (m_nganXepLamLai.empty()) {
         return false;
     }
-    m_undoStack.push_back(capture(state));
-    StateSnapshot next = m_redoStack.back();
-    m_redoStack.pop_back();
-    restore(next, state);
+    m_nganXepHoanTac.push_back(chupTrangThai(trangThai));
+    BanLuuTrangThai tiepTheo = m_nganXepLamLai.back();
+    m_nganXepLamLai.pop_back();
+    khoiPhucTrangThai(tiepTheo, trangThai);
     return true;
 }
 
-void HistoryManager::clear() {
-    m_undoStack.clear();
-    m_redoStack.clear();
+void QuanLyLichSu::xoaLichSu() {
+    m_nganXepHoanTac.clear();
+    m_nganXepLamLai.clear();
 }
 
 // ============================================================================
-// Save / Load FloorPlan (.txt)
+// Luu / Tai mat bang (.txt)
 // ============================================================================
-bool saveFloorPlan(const std::string& filePath, const AppState& state) {
-    std::ofstream out(filePath.c_str());
-    if (!out.is_open()) {
+bool luuMatBang(const std::string& duongDanTep, const TrangThaiUngDung& trangThai) {
+    std::ofstream tepGhi(duongDanTep.c_str());
+    if (!tepGhi.is_open()) {
         return false;
     }
 
-    out << "# FloorPlan2D Save File v1\n";
-    out << "META " << state.nextEntityId << " " << state.nextRoomNumber << "\n";
+    tepGhi << "# FloorPlan2D Save File v1\n";
+    tepGhi << "META " << trangThai.maTiepTheo << " " << trangThai.soPhongTiepTheo << "\n";
 
-    for (size_t i = 0; i < state.walls.size(); ++i) {
-        const Wall& w = state.walls[i];
-        out << "WALL " << w.id << " "
-            << w.p1.x << " " << w.p1.y << " "
-            << w.p2.x << " " << w.p2.y << " "
-            << w.thickness << " "
-            << static_cast<int>(w.color.r) << " "
-            << static_cast<int>(w.color.g) << " "
-            << static_cast<int>(w.color.b) << "\n";
+    for (size_t i = 0; i < trangThai.dsTuong.size(); ++i) {
+        const Tuong& t = trangThai.dsTuong[i];
+        tepGhi << "WALL " << t.ma << " "
+               << t.d1.x << " " << t.d1.y << " "
+               << t.d2.x << " " << t.d2.y << " "
+               << t.doDay << " "
+               << static_cast<int>(t.mau.r) << " "
+               << static_cast<int>(t.mau.g) << " "
+               << static_cast<int>(t.mau.b) << "\n";
     }
 
-    for (size_t i = 0; i < state.doors.size(); ++i) {
-        const Door& d = state.doors[i];
-        out << "DOOR " << d.id << " " << d.wallId << " "
-            << d.hinge.x << " " << d.hinge.y << " "
-            << d.endPoint.x << " " << d.endPoint.y << " "
-            << d.radius << " " << d.startAngle << " " << d.endAngle << " "
-            << d.swingDir << " "
-            << static_cast<int>(d.color.r) << " "
-            << static_cast<int>(d.color.g) << " "
-            << static_cast<int>(d.color.b) << "\n";
+    for (size_t i = 0; i < trangThai.dsCuaDi.size(); ++i) {
+        const CuaDi& c = trangThai.dsCuaDi[i];
+        tepGhi << "DOOR " << c.ma << " " << c.maTuong << " "
+               << c.banLe.x << " " << c.banLe.y << " "
+               << c.diemCuoi.x << " " << c.diemCuoi.y << " "
+               << c.banKinh << " " << c.gocBatDau << " " << c.gocKetThuc << " "
+               << c.huongMo << " "
+               << static_cast<int>(c.mau.r) << " "
+               << static_cast<int>(c.mau.g) << " "
+               << static_cast<int>(c.mau.b) << "\n";
     }
 
-    for (size_t i = 0; i < state.windows.size(); ++i) {
-        const WindowOpening& w = state.windows[i];
-        out << "WINDOW " << w.id << " " << w.wallId << " "
-            << w.p1.x << " " << w.p1.y << " "
-            << w.p2.x << " " << w.p2.y << " "
-            << w.thickness << " "
-            << static_cast<int>(w.color.r) << " "
-            << static_cast<int>(w.color.g) << " "
-            << static_cast<int>(w.color.b) << "\n";
+    for (size_t i = 0; i < trangThai.dsCuaSo.size(); ++i) {
+        const CuaSo& cs = trangThai.dsCuaSo[i];
+        tepGhi << "WINDOW " << cs.ma << " " << cs.maTuong << " "
+               << cs.d1.x << " " << cs.d1.y << " "
+               << cs.d2.x << " " << cs.d2.y << " "
+               << cs.doDay << " "
+               << static_cast<int>(cs.mau.r) << " "
+               << static_cast<int>(cs.mau.g) << " "
+               << static_cast<int>(cs.mau.b) << "\n";
     }
 
-    for (size_t i = 0; i < state.furnitures.size(); ++i) {
-        const Furniture& f = state.furnitures[i];
-        out << "FURNITURE " << f.id << " " << static_cast<int>(f.type) << " "
-            << f.center.x << " " << f.center.y << " "
-            << f.width << " " << f.height << " " << f.radius << " " << f.angleDeg << " "
-            << static_cast<int>(f.color.r) << " "
-            << static_cast<int>(f.color.g) << " "
-            << static_cast<int>(f.color.b) << "\n";
+    for (size_t i = 0; i < trangThai.dsNoiThat.size(); ++i) {
+        const NoiThat& nt = trangThai.dsNoiThat[i];
+        tepGhi << "FURNITURE " << nt.ma << " " << static_cast<int>(nt.loai) << " "
+               << nt.tam.x << " " << nt.tam.y << " "
+               << nt.rong << " " << nt.cao << " " << nt.banKinh << " " << nt.gocDo << " "
+               << static_cast<int>(nt.mau.r) << " "
+               << static_cast<int>(nt.mau.g) << " "
+               << static_cast<int>(nt.mau.b) << "\n";
     }
 
-    for (size_t i = 0; i < state.roomSeeds.size(); ++i) {
-        const RoomSeed& s = state.roomSeeds[i];
-        out << "SEED " << s.id << " " << s.x << " " << s.y << " "
-            << static_cast<int>(s.fillColor.r) << " "
-            << static_cast<int>(s.fillColor.g) << " "
-            << static_cast<int>(s.fillColor.b) << "\n";
+    for (size_t i = 0; i < trangThai.dsHatGiongPhong.size(); ++i) {
+        const HatGiongPhong& hg = trangThai.dsHatGiongPhong[i];
+        tepGhi << "SEED " << hg.ma << " " << hg.x << " " << hg.y << " "
+               << static_cast<int>(hg.mauTo.r) << " "
+               << static_cast<int>(hg.mauTo.g) << " "
+               << static_cast<int>(hg.mauTo.b) << "\n";
     }
 
-    for (size_t i = 0; i < state.roomLabels.size(); ++i) {
-        const RoomLabel& l = state.roomLabels[i];
-        out << "LABEL " << l.id << " " << l.pos.x << " " << l.pos.y << " " << l.text << "\n";
+    for (size_t i = 0; i < trangThai.dsNhanPhong.size(); ++i) {
+        const NhanPhong& np = trangThai.dsNhanPhong[i];
+        tepGhi << "LABEL " << np.ma << " " << np.viTri.x << " " << np.viTri.y << " " << np.noiDung << "\n";
     }
 
-    out.flush();
-    return out.good();
+    tepGhi.flush();
+    return tepGhi.good();
 }
 
-bool loadFloorPlan(const std::string& filePath, AppState& state) {
-    std::ifstream in(filePath.c_str());
-    if (!in.is_open()) {
+bool taiMatBang(const std::string& duongDanTep, TrangThaiUngDung& trangThai) {
+    std::ifstream tepDoc(duongDanTep.c_str());
+    if (!tepDoc.is_open()) {
         return false;
     }
 
-    std::vector<Wall> walls;
-    std::vector<Door> doors;
-    std::vector<WindowOpening> windows;
-    std::vector<Furniture> furnitures;
-    std::vector<RoomSeed> seeds;
-    std::vector<RoomLabel> labels;
-    int nextId = 1;
-    int nextRoom = 1;
+    std::vector<Tuong> dsTuong;
+    std::vector<CuaDi> dsCuaDi;
+    std::vector<CuaSo> dsCuaSo;
+    std::vector<NoiThat> dsNoiThat;
+    std::vector<HatGiongPhong> dsHatGiong;
+    std::vector<NhanPhong> dsNhan;
+    int maTiep = 1;
+    int soPhongTiep = 1;
 
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') {
+    std::string dong;
+    while (std::getline(tepDoc, dong)) {
+        if (dong.empty() || dong[0] == '#') {
             continue;
         }
-        std::istringstream iss(line);
-        std::string tag;
-        iss >> tag;
+        std::istringstream luong(dong);
+        std::string the;
+        luong >> the;
 
-        if (tag == "META") {
-            iss >> nextId >> nextRoom;
-        } else if (tag == "WALL") {
-            Wall w;
+        if (the == "META") {
+            luong >> maTiep >> soPhongTiep;
+        } else if (the == "WALL") {
+            Tuong t;
             int r = 30, g = 41, b = 59;
-            if (iss >> w.id >> w.p1.x >> w.p1.y >> w.p2.x >> w.p2.y >> w.thickness >> r >> g >> b) {
-                w.color = Color(static_cast<unsigned char>(r),
-                                static_cast<unsigned char>(g),
-                                static_cast<unsigned char>(b));
-                walls.push_back(w);
+            if (luong >> t.ma >> t.d1.x >> t.d1.y >> t.d2.x >> t.d2.y >> t.doDay >> r >> g >> b) {
+                t.mau = MauSac(static_cast<unsigned char>(r),
+                               static_cast<unsigned char>(g),
+                               static_cast<unsigned char>(b));
+                dsTuong.push_back(t);
             }
-        } else if (tag == "DOOR") {
-            Door d;
+        } else if (the == "DOOR") {
+            CuaDi c;
             int r = 234, g = 88, b = 12;
-            if (iss >> d.id >> d.wallId >> d.hinge.x >> d.hinge.y
-                    >> d.endPoint.x >> d.endPoint.y >> d.radius
-                    >> d.startAngle >> d.endAngle >> d.swingDir >> r >> g >> b) {
-                d.color = Color(static_cast<unsigned char>(r),
-                                static_cast<unsigned char>(g),
-                                static_cast<unsigned char>(b));
-                doors.push_back(d);
+            if (luong >> c.ma >> c.maTuong >> c.banLe.x >> c.banLe.y
+                      >> c.diemCuoi.x >> c.diemCuoi.y >> c.banKinh
+                      >> c.gocBatDau >> c.gocKetThuc >> c.huongMo >> r >> g >> b) {
+                c.mau = MauSac(static_cast<unsigned char>(r),
+                               static_cast<unsigned char>(g),
+                               static_cast<unsigned char>(b));
+                dsCuaDi.push_back(c);
             }
-        } else if (tag == "WINDOW") {
-            WindowOpening w;
+        } else if (the == "WINDOW") {
+            CuaSo cs;
             int r = 37, g = 99, b = 235;
-            if (iss >> w.id >> w.wallId >> w.p1.x >> w.p1.y >> w.p2.x >> w.p2.y >> w.thickness >> r >> g >> b) {
-                w.color = Color(static_cast<unsigned char>(r),
+            if (luong >> cs.ma >> cs.maTuong >> cs.d1.x >> cs.d1.y >> cs.d2.x >> cs.d2.y >> cs.doDay >> r >> g >> b) {
+                cs.mau = MauSac(static_cast<unsigned char>(r),
                                 static_cast<unsigned char>(g),
                                 static_cast<unsigned char>(b));
-                windows.push_back(w);
+                dsCuaSo.push_back(cs);
             }
-        } else if (tag == "FURNITURE") {
-            Furniture f;
-            int typeInt = 0;
+        } else if (the == "FURNITURE") {
+            NoiThat nt;
+            int loaiSo = 0;
             int r = 100, g = 116, b = 139;
-            if (iss >> f.id >> typeInt >> f.center.x >> f.center.y
-                    >> f.width >> f.height >> f.radius >> f.angleDeg >> r >> g >> b) {
-                f.type = static_cast<FurnitureType>(typeInt);
-                f.color = Color(static_cast<unsigned char>(r),
+            if (luong >> nt.ma >> loaiSo >> nt.tam.x >> nt.tam.y
+                      >> nt.rong >> nt.cao >> nt.banKinh >> nt.gocDo >> r >> g >> b) {
+                nt.loai = static_cast<LoaiNoiThat>(loaiSo);
+                nt.mau = MauSac(static_cast<unsigned char>(r),
                                 static_cast<unsigned char>(g),
                                 static_cast<unsigned char>(b));
-                furnitures.push_back(f);
+                dsNoiThat.push_back(nt);
             }
-        } else if (tag == "SEED") {
-            RoomSeed s;
+        } else if (the == "SEED") {
+            HatGiongPhong hg;
             int r = 254, g = 243, b = 199;
-            if (iss >> s.id >> s.x >> s.y >> r >> g >> b) {
-                s.fillColor = Color(static_cast<unsigned char>(r),
-                                    static_cast<unsigned char>(g),
-                                    static_cast<unsigned char>(b));
-                seeds.push_back(s);
+            if (luong >> hg.ma >> hg.x >> hg.y >> r >> g >> b) {
+                hg.mauTo = MauSac(static_cast<unsigned char>(r),
+                                  static_cast<unsigned char>(g),
+                                  static_cast<unsigned char>(b));
+                dsHatGiong.push_back(hg);
             }
-        } else if (tag == "LABEL") {
-            RoomLabel l;
-            if (iss >> l.id >> l.pos.x >> l.pos.y) {
-                std::string text;
-                std::getline(iss, text);
-                if (!text.empty() && text[0] == ' ') {
-                    text.erase(0, 1);
+        } else if (the == "LABEL") {
+            NhanPhong np;
+            if (luong >> np.ma >> np.viTri.x >> np.viTri.y) {
+                std::string chu;
+                std::getline(luong, chu);
+                if (!chu.empty() && chu[0] == ' ') {
+                    chu.erase(0, 1);
                 }
-                l.text = text;
-                labels.push_back(l);
+                np.noiDung = chu;
+                dsNhan.push_back(np);
             }
         }
     }
 
-    state.walls          = walls;
-    state.doors          = doors;
-    state.windows        = windows;
-    state.furnitures     = furnitures;
-    state.roomSeeds      = seeds;
-    state.roomLabels     = labels;
-    state.nextEntityId   = nextId;
-    state.nextRoomNumber = nextRoom;
-    state.selectedType   = SEL_NONE;
-    state.selectedId     = -1;
+    trangThai.dsTuong         = dsTuong;
+    trangThai.dsCuaDi         = dsCuaDi;
+    trangThai.dsCuaSo         = dsCuaSo;
+    trangThai.dsNoiThat       = dsNoiThat;
+    trangThai.dsHatGiongPhong = dsHatGiong;
+    trangThai.dsNhanPhong     = dsNhan;
+    trangThai.maTiepTheo      = maTiep;
+    trangThai.soPhongTiepTheo = soPhongTiep;
+    trangThai.loaiDangChon    = CHON_KHONG;
+    trangThai.maDangChon      = -1;
     return true;
 }
 
-} // namespace fp2d
+} // namespace mb2d

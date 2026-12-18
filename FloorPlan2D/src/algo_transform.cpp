@@ -2,205 +2,202 @@
 
 #include <cmath>
 
-namespace fp2d {
+namespace mb2d {
 
 namespace {
-    const double PI = 3.14159265358979323846;
+    const double SO_PI = 3.14159265358979323846;
 
-    double degToRad(double deg) {
-        return deg * PI / 180.0;
+    double doSangRadian(double gocDo) {
+        return gocDo * SO_PI / 180.0;
     }
 
-    double radToDeg(double rad) {
-        return rad * 180.0 / PI;
+    double radianSangDo(double gocRad) {
+        return gocRad * 180.0 / SO_PI;
     }
 
-    double distanceBetween(const Point2D& a, const Point2D& b) {
+    double khoangCachHaiDiem(const Diem2D& a, const Diem2D& b) {
         double dx = b.x - a.x;
         double dy = b.y - a.y;
         return std::sqrt(dx * dx + dy * dy);
     }
 }
 
-Matrix3x3::Matrix3x3() {
-    for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) {
-            m[r][c] = (r == c) ? 1.0 : 0.0;
+MaTran3x3::MaTran3x3() {
+    for (int hang = 0; hang < 3; ++hang) {
+        for (int cot = 0; cot < 3; ++cot) {
+            m[hang][cot] = (hang == cot) ? 1.0 : 0.0;
         }
     }
 }
 
-Matrix3x3 makeIdentity() {
-    return Matrix3x3();
+MaTran3x3 taoMaTranDonVi() {
+    return MaTran3x3();
 }
 
-Matrix3x3 multiplyMatrix3x3(const Matrix3x3& A, const Matrix3x3& B) {
-    Matrix3x3 C;
-    for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) {
-            C.m[r][c] = A.m[r][0] * B.m[0][c] +
-                        A.m[r][1] * B.m[1][c] +
-                        A.m[r][2] * B.m[2][c];
+MaTran3x3 nhanMaTran3x3(const MaTran3x3& a, const MaTran3x3& b) {
+    MaTran3x3 ketQua;
+    for (int hang = 0; hang < 3; ++hang) {
+        for (int cot = 0; cot < 3; ++cot) {
+            ketQua.m[hang][cot] = a.m[hang][0] * b.m[0][cot] +
+                                  a.m[hang][1] * b.m[1][cot] +
+                                  a.m[hang][2] * b.m[2][cot];
         }
     }
-    return C;
+    return ketQua;
 }
 
-Point2D applyMatrix(const Matrix3x3& M, const Point2D& p) {
-    double nx = M.m[0][0] * p.x + M.m[0][1] * p.y + M.m[0][2];
-    double ny = M.m[1][0] * p.x + M.m[1][1] * p.y + M.m[1][2];
-    double nw = M.m[2][0] * p.x + M.m[2][1] * p.y + M.m[2][2];
-    if (std::fabs(nw) > 1e-9 && std::fabs(nw - 1.0) > 1e-9) {
-        nx /= nw;
-        ny /= nw;
+Diem2D apDungMaTran(const MaTran3x3& maTran, const Diem2D& diem) {
+    double xMoi = maTran.m[0][0] * diem.x + maTran.m[0][1] * diem.y + maTran.m[0][2];
+    double yMoi = maTran.m[1][0] * diem.x + maTran.m[1][1] * diem.y + maTran.m[1][2];
+    double wMoi = maTran.m[2][0] * diem.x + maTran.m[2][1] * diem.y + maTran.m[2][2];
+    if (std::fabs(wMoi) > 1e-9 && std::fabs(wMoi - 1.0) > 1e-9) {
+        xMoi /= wMoi;
+        yMoi /= wMoi;
     }
-    return Point2D(nx, ny);
+    return Diem2D(xMoi, yMoi);
 }
 
-Matrix3x3 makeTranslation(double tx, double ty) {
-    Matrix3x3 M;
-    M.m[0][2] = tx;
-    M.m[1][2] = ty;
-    return M;
+MaTran3x3 taoMaTranTinhTien(double tx, double ty) {
+    MaTran3x3 maTran;
+    maTran.m[0][2] = tx;
+    maTran.m[1][2] = ty;
+    return maTran;
 }
 
-Matrix3x3 makeRotation(double angleDeg) {
-    double rad = degToRad(angleDeg);
-    double c = std::cos(rad);
-    double s = std::sin(rad);
+MaTran3x3 taoMaTranQuay(double gocDo) {
+    double rad = doSangRadian(gocDo);
+    double giaTriCos = std::cos(rad);
+    double giaTriSin = std::sin(rad);
 
-    Matrix3x3 M;
-    M.m[0][0] =  c; M.m[0][1] = -s;
-    M.m[1][0] =  s; M.m[1][1] =  c;
-    return M;
+    MaTran3x3 maTran;
+    maTran.m[0][0] =  giaTriCos; maTran.m[0][1] = -giaTriSin;
+    maTran.m[1][0] =  giaTriSin; maTran.m[1][1] =  giaTriCos;
+    return maTran;
 }
 
-Matrix3x3 makeScale(double sx, double sy) {
-    Matrix3x3 M;
-    M.m[0][0] = sx;
-    M.m[1][1] = sy;
-    return M;
+MaTran3x3 taoMaTranTyLe(double sx, double sy) {
+    MaTran3x3 maTran;
+    maTran.m[0][0] = sx;
+    maTran.m[1][1] = sy;
+    return maTran;
 }
 
-Matrix3x3 makeRotationAround(double angleDeg, const Point2D& center) {
-    // M = T(center) * R(angle) * T(-center)
-    Matrix3x3 T1 = makeTranslation(-center.x, -center.y);
-    Matrix3x3 R  = makeRotation(angleDeg);
-    Matrix3x3 T2 = makeTranslation(center.x, center.y);
-    return multiplyMatrix3x3(T2, multiplyMatrix3x3(R, T1));
+MaTran3x3 taoMaTranQuayQuanhTam(double gocDo, const Diem2D& tam) {
+    MaTran3x3 t1 = taoMaTranTinhTien(-tam.x, -tam.y);
+    MaTran3x3 r  = taoMaTranQuay(gocDo);
+    MaTran3x3 t2 = taoMaTranTinhTien(tam.x, tam.y);
+    return nhanMaTran3x3(t2, nhanMaTran3x3(r, t1));
 }
 
-Matrix3x3 makeScaleAround(double sx, double sy, const Point2D& center) {
-    // M = T(center) * S(sx, sy) * T(-center)
-    Matrix3x3 T1 = makeTranslation(-center.x, -center.y);
-    Matrix3x3 S  = makeScale(sx, sy);
-    Matrix3x3 T2 = makeTranslation(center.x, center.y);
-    return multiplyMatrix3x3(T2, multiplyMatrix3x3(S, T1));
+MaTran3x3 taoMaTranTyLeQuanhTam(double sx, double sy, const Diem2D& tam) {
+    MaTran3x3 t1 = taoMaTranTinhTien(-tam.x, -tam.y);
+    MaTran3x3 s  = taoMaTranTyLe(sx, sy);
+    MaTran3x3 t2 = taoMaTranTinhTien(tam.x, tam.y);
+    return nhanMaTran3x3(t2, nhanMaTran3x3(s, t1));
 }
 
-Matrix3x3 makeReflectionX() {
-    Matrix3x3 M;
-    M.m[1][1] = -1.0;
-    return M;
+MaTran3x3 taoMaTranDoiXungTrucX() {
+    MaTran3x3 maTran;
+    maTran.m[1][1] = -1.0;
+    return maTran;
 }
 
-Matrix3x3 makeReflectionY() {
-    Matrix3x3 M;
-    M.m[0][0] = -1.0;
-    return M;
+MaTran3x3 taoMaTranDoiXungTrucY() {
+    MaTran3x3 maTran;
+    maTran.m[0][0] = -1.0;
+    return maTran;
 }
 
-Matrix3x3 makeReflectionLine(const Point2D& lineP1, const Point2D& lineP2) {
-    double dx = lineP2.x - lineP1.x;
-    double dy = lineP2.y - lineP1.y;
+MaTran3x3 taoMaTranDoiXungDuongThang(const Diem2D& diem1, const Diem2D& diem2) {
+    double dx = diem2.x - diem1.x;
+    double dy = diem2.y - diem1.y;
     if (std::fabs(dx) < 1e-9 && std::fabs(dy) < 1e-9) {
-        return makeIdentity();
+        return taoMaTranDonVi();
     }
 
-    double angleDeg = radToDeg(std::atan2(dy, dx));
-    // M = T(p1) * R(angle) * RefX * R(-angle) * T(-p1)
-    Matrix3x3 T1   = makeTranslation(-lineP1.x, -lineP1.y);
-    Matrix3x3 Rneg = makeRotation(-angleDeg);
-    Matrix3x3 RefX = makeReflectionX();
-    Matrix3x3 Rpos = makeRotation(angleDeg);
-    Matrix3x3 T2   = makeTranslation(lineP1.x, lineP1.y);
+    double gocDo = radianSangDo(std::atan2(dy, dx));
+    MaTran3x3 t1    = taoMaTranTinhTien(-diem1.x, -diem1.y);
+    MaTran3x3 rAm   = taoMaTranQuay(-gocDo);
+    MaTran3x3 dxX   = taoMaTranDoiXungTrucX();
+    MaTran3x3 rDuong = taoMaTranQuay(gocDo);
+    MaTran3x3 t2    = taoMaTranTinhTien(diem1.x, diem1.y);
 
-    Matrix3x3 M = multiplyMatrix3x3(Rneg, T1);
-    M = multiplyMatrix3x3(RefX, M);
-    M = multiplyMatrix3x3(Rpos, M);
-    M = multiplyMatrix3x3(T2, M);
-    return M;
+    MaTran3x3 ketQua = nhanMaTran3x3(rAm, t1);
+    ketQua = nhanMaTran3x3(dxX, ketQua);
+    ketQua = nhanMaTran3x3(rDuong, ketQua);
+    ketQua = nhanMaTran3x3(t2, ketQua);
+    return ketQua;
 }
 
-Point2D translatePoint(const Point2D& p, double tx, double ty) {
-    return applyMatrix(makeTranslation(tx, ty), p);
+Diem2D tinhTienDiem(const Diem2D& diem, double tx, double ty) {
+    return apDungMaTran(taoMaTranTinhTien(tx, ty), diem);
 }
 
-Point2D rotatePointAround(const Point2D& p, double angleDeg, const Point2D& center) {
-    return applyMatrix(makeRotationAround(angleDeg, center), p);
+Diem2D quayDiemQuanhTam(const Diem2D& diem, double gocDo, const Diem2D& tam) {
+    return apDungMaTran(taoMaTranQuayQuanhTam(gocDo, tam), diem);
 }
 
-Point2D scalePointAround(const Point2D& p, double sx, double sy, const Point2D& center) {
-    return applyMatrix(makeScaleAround(sx, sy, center), p);
+Diem2D tyLeDiemQuanhTam(const Diem2D& diem, double sx, double sy, const Diem2D& tam) {
+    return apDungMaTran(taoMaTranTyLeQuanhTam(sx, sy, tam), diem);
 }
 
-Point2D reflectPointLine(const Point2D& p, const Point2D& lineP1, const Point2D& lineP2) {
-    return applyMatrix(makeReflectionLine(lineP1, lineP2), p);
+Diem2D doiXungDiemQuaDuongThang(const Diem2D& diem, const Diem2D& diem1, const Diem2D& diem2) {
+    return apDungMaTran(taoMaTranDoiXungDuongThang(diem1, diem2), diem);
 }
 
-Point2D getWallCenter(const Wall& wall) {
-    return Point2D((wall.p1.x + wall.p2.x) * 0.5,
-                   (wall.p1.y + wall.p2.y) * 0.5);
+Diem2D layTamTuong(const Tuong& tuong) {
+    return Diem2D((tuong.d1.x + tuong.d2.x) * 0.5,
+                  (tuong.d1.y + tuong.d2.y) * 0.5);
 }
 
-void transformWall(Wall& wall, const Matrix3x3& M) {
-    wall.p1 = applyMatrix(M, wall.p1);
-    wall.p2 = applyMatrix(M, wall.p2);
+void bienDoiTuong(Tuong& tuong, const MaTran3x3& maTran) {
+    tuong.d1 = apDungMaTran(maTran, tuong.d1);
+    tuong.d2 = apDungMaTran(maTran, tuong.d2);
 }
 
-void transformDoor(Door& door, const Matrix3x3& M, bool flipSwing) {
-    door.hinge    = applyMatrix(M, door.hinge);
-    door.endPoint = applyMatrix(M, door.endPoint);
-    door.radius   = distanceBetween(door.hinge, door.endPoint);
+void bienDoiCuaDi(CuaDi& cuaDi, const MaTran3x3& maTran, bool latHuongMo) {
+    cuaDi.banLe    = apDungMaTran(maTran, cuaDi.banLe);
+    cuaDi.diemCuoi = apDungMaTran(maTran, cuaDi.diemCuoi);
+    cuaDi.banKinh  = khoangCachHaiDiem(cuaDi.banLe, cuaDi.diemCuoi);
 
-    if (flipSwing) {
-        door.swingDir = -door.swingDir;
+    if (latHuongMo) {
+        cuaDi.huongMo = -cuaDi.huongMo;
     }
 
-    double baseAngle = radToDeg(std::atan2(door.endPoint.y - door.hinge.y,
-                                           door.endPoint.x - door.hinge.x));
-    door.startAngle = baseAngle;
-    door.endAngle   = baseAngle + (door.swingDir >= 0 ? 90.0 : -90.0);
+    double gocGoc = radianSangDo(std::atan2(cuaDi.diemCuoi.y - cuaDi.banLe.y,
+                                            cuaDi.diemCuoi.x - cuaDi.banLe.x));
+    cuaDi.gocBatDau  = gocGoc;
+    cuaDi.gocKetThuc = gocGoc + (cuaDi.huongMo >= 0 ? 90.0 : -90.0);
 }
 
-void transformWindow(WindowOpening& win, const Matrix3x3& M) {
-    win.p1 = applyMatrix(M, win.p1);
-    win.p2 = applyMatrix(M, win.p2);
+void bienDoiCuaSo(CuaSo& cuaSo, const MaTran3x3& maTran) {
+    cuaSo.d1 = apDungMaTran(maTran, cuaSo.d1);
+    cuaSo.d2 = apDungMaTran(maTran, cuaSo.d2);
 }
 
-void transformFurniture(Furniture& furn, const Matrix3x3& M,
-                        double deltaAngleDeg, double scaleX, double scaleY) {
-    furn.center = applyMatrix(M, furn.center);
-    furn.angleDeg += deltaAngleDeg;
-    if (scaleX > 0.0) {
-        furn.width *= scaleX;
+void bienDoiNoiThat(NoiThat& noiThat, const MaTran3x3& maTran,
+                    double gocQuayThemDo, double tyLeX, double tyLeY) {
+    noiThat.tam = apDungMaTran(maTran, noiThat.tam);
+    noiThat.gocDo += gocQuayThemDo;
+    if (tyLeX > 0.0) {
+        noiThat.rong *= tyLeX;
     }
-    if (scaleY > 0.0) {
-        furn.height *= scaleY;
+    if (tyLeY > 0.0) {
+        noiThat.cao *= tyLeY;
     }
-    if (scaleX > 0.0 && scaleY > 0.0) {
-        furn.radius *= (scaleX + scaleY) * 0.5;
+    if (tyLeX > 0.0 && tyLeY > 0.0) {
+        noiThat.banKinh *= (tyLeX + tyLeY) * 0.5;
     }
 }
 
-void transformRoom(std::vector<Wall>& walls, const std::vector<size_t>& wallIndices,
-                   const Matrix3x3& M) {
-    for (size_t i = 0; i < wallIndices.size(); ++i) {
-        size_t idx = wallIndices[i];
-        if (idx < walls.size()) {
-            transformWall(walls[idx], M);
+void bienDoiPhong(std::vector<Tuong>& dsTuong, const std::vector<size_t>& dsChiSoTuong,
+                  const MaTran3x3& maTran) {
+    for (size_t i = 0; i < dsChiSoTuong.size(); ++i) {
+        size_t chiSo = dsChiSoTuong[i];
+        if (chiSo < dsTuong.size()) {
+            bienDoiTuong(dsTuong[chiSo], maTran);
         }
     }
 }
 
-} // namespace fp2d
+} // namespace mb2d

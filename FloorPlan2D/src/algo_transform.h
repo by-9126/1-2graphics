@@ -4,58 +4,56 @@
 #include "types.h"
 #include <vector>
 
-namespace fp2d {
+namespace mb2d {
 
-// 3x3 Homogeneous Transformation Matrix (column-vector convention: p' = M * p)
-struct Matrix3x3 {
+// Ma tran bien doi dong nhat 3x3 (quy uoc vector cot: p' = M * p)
+struct MaTran3x3 {
     double m[3][3];
 
-    Matrix3x3();
+    MaTran3x3();
 };
 
 // ============================================================================
-// Core 3x3 Matrix Operations
+// Cac phep toan ma tran 3x3 cot loi
 // ============================================================================
-Matrix3x3 makeIdentity();
-Matrix3x3 multiplyMatrix3x3(const Matrix3x3& A, const Matrix3x3& B);
-Point2D   applyMatrix(const Matrix3x3& M, const Point2D& p);
+MaTran3x3 taoMaTranDonVi();
+MaTran3x3 nhanMaTran3x3(const MaTran3x3& a, const MaTran3x3& b);
+Diem2D    apDungMaTran(const MaTran3x3& maTran, const Diem2D& diem);
 
-// Basic Transformation Matrices
-Matrix3x3 makeTranslation(double tx, double ty);
-Matrix3x3 makeRotation(double angleDeg);
-Matrix3x3 makeScale(double sx, double sy);
+MaTran3x3 taoMaTranTinhTien(double tx, double ty);
+MaTran3x3 taoMaTranQuay(double gocDo);
+MaTran3x3 taoMaTranTyLe(double sx, double sy);
 
-// Composite Transformation Matrices
-Matrix3x3 makeRotationAround(double angleDeg, const Point2D& center);
-Matrix3x3 makeScaleAround(double sx, double sy, const Point2D& center);
-Matrix3x3 makeReflectionX();
-Matrix3x3 makeReflectionY();
-Matrix3x3 makeReflectionLine(const Point2D& lineP1, const Point2D& lineP2);
+MaTran3x3 taoMaTranQuayQuanhTam(double gocDo, const Diem2D& tam);
+MaTran3x3 taoMaTranTyLeQuanhTam(double sx, double sy, const Diem2D& tam);
+MaTran3x3 taoMaTranDoiXungTrucX();
+MaTran3x3 taoMaTranDoiXungTrucY();
+MaTran3x3 taoMaTranDoiXungDuongThang(const Diem2D& diem1, const Diem2D& diem2);
 
 // ============================================================================
-// Direct Point Transformation Helpers
+// Ham tien ich bien doi truc tiep cho Diem2D
 // ============================================================================
-Point2D translatePoint(const Point2D& p, double tx, double ty);
-Point2D rotatePointAround(const Point2D& p, double angleDeg, const Point2D& center);
-Point2D scalePointAround(const Point2D& p, double sx, double sy, const Point2D& center);
-Point2D reflectPointLine(const Point2D& p, const Point2D& lineP1, const Point2D& lineP2);
+Diem2D tinhTienDiem(const Diem2D& diem, double tx, double ty);
+Diem2D quayDiemQuanhTam(const Diem2D& diem, double gocDo, const Diem2D& tam);
+Diem2D tyLeDiemQuanhTam(const Diem2D& diem, double sx, double sy, const Diem2D& tam);
+Diem2D doiXungDiemQuaDuongThang(const Diem2D& diem, const Diem2D& diem1, const Diem2D& diem2);
 
 // ============================================================================
-// Floor Plan Entity Transformations
+// Ham bien doi cho cac doi tuong mat bang 2D
 // ============================================================================
-Point2D getWallCenter(const Wall& wall);
-void transformWall(Wall& wall, const Matrix3x3& M);
+Diem2D layTamTuong(const Tuong& tuong);
+void bienDoiTuong(Tuong& tuong, const MaTran3x3& maTran);
 
-void transformDoor(Door& door, const Matrix3x3& M, bool flipSwing = false);
+void bienDoiCuaDi(CuaDi& cuaDi, const MaTran3x3& maTran, bool latHuongMo = false);
 
-void transformWindow(WindowOpening& win, const Matrix3x3& M);
+void bienDoiCuaSo(CuaSo& cuaSo, const MaTran3x3& maTran);
 
-void transformFurniture(Furniture& furn, const Matrix3x3& M,
-                        double deltaAngleDeg = 0.0, double scaleX = 1.0, double scaleY = 1.0);
+void bienDoiNoiThat(NoiThat& noiThat, const MaTran3x3& maTran,
+                    double gocQuayThemDo = 0.0, double tyLeX = 1.0, double tyLeY = 1.0);
 
-void transformRoom(std::vector<Wall>& walls, const std::vector<size_t>& wallIndices,
-                   const Matrix3x3& M);
+void bienDoiPhong(std::vector<Tuong>& dsTuong, const std::vector<size_t>& dsChiSoTuong,
+                  const MaTran3x3& maTran);
 
-} // namespace fp2d
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_ALGO_TRANSFORM_H

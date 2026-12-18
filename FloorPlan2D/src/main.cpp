@@ -14,475 +14,474 @@
 #include <cstdio>
 #include <cstdlib>
 
-// Compatibility shim for linking newer libfreeglut_static.a with TDM-GCC 4.9.2 (Dev-C++)
+// Ham tuong thich khi lien ket libfreeglut_static.a voi TDM-GCC 4.9.2 (Dev-C++)
 #if defined(__MINGW32__) && defined(FREEGLUT_STATIC) && (__GNUC__ < 6)
 extern "C" {
-    static FILE* __cdecl fp2d_acrt_iob_func(unsigned index) {
-        return &__iob_func()[index];
+    static FILE* __cdecl mb2d_ham_iob(unsigned chiSo) {
+        return &__iob_func()[chiSo];
     }
-    FILE* (__cdecl *__imp___acrt_iob_func)(unsigned) = fp2d_acrt_iob_func;
+    FILE* (__cdecl *__imp___acrt_iob_func)(unsigned) = mb2d_ham_iob;
 }
 #endif
 
-using namespace fp2d;
+using namespace mb2d;
 
 namespace {
-    const double PI = 3.14159265358979323846;
-    const double PIXELS_PER_METER = 20.0; // 20px = 1.0m
+    const double SO_PI = 3.14159265358979323846;
+    const double PIXEL_MOI_MET = 20.0; // 20px = 1.0m
 
-    double pointDist(const Point2D& a, const Point2D& b) {
+    double khoangCachDiem(const Diem2D& a, const Diem2D& b) {
         double dx = b.x - a.x;
         double dy = b.y - a.y;
         return std::sqrt(dx * dx + dy * dy);
     }
 
-    double closestPointOnSegment(const Point2D& p, const Point2D& a, const Point2D& b,
-                                 Point2D& outClosest, double& outT) {
+    double diemGanNhatTrenDoan(const Diem2D& p, const Diem2D& a, const Diem2D& b,
+                               Diem2D& diemGanNhat, double& heSoT) {
         double dx = b.x - a.x;
         double dy = b.y - a.y;
-        double len2 = dx * dx + dy * dy;
-        if (len2 < 1e-9) {
-            outClosest = a;
-            outT = 0.0;
-            return pointDist(p, a);
+        double binhPhuongDai = dx * dx + dy * dy;
+        if (binhPhuongDai < 1e-9) {
+            diemGanNhat = a;
+            heSoT = 0.0;
+            return khoangCachDiem(p, a);
         }
-        double t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+        double t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / binhPhuongDai;
         if (t < 0.0) t = 0.0;
         if (t > 1.0) t = 1.0;
-        outT = t;
-        outClosest = Point2D(a.x + t * dx, a.y + t * dy);
-        return pointDist(p, outClosest);
+        heSoT = t;
+        diemGanNhat = Diem2D(a.x + t * dx, a.y + t * dy);
+        return khoangCachDiem(p, diemGanNhat);
     }
 
-    int toPixel(double v) {
-        return static_cast<int>(std::floor(v + 0.5));
+    int sangPixel(double giaTri) {
+        return static_cast<int>(std::floor(giaTri + 0.5));
     }
 }
 
 // ============================================================================
-// Global State
+// Bien toan cuc
 // ============================================================================
-static int g_winWidth  = WINDOW_WIDTH;
-static int g_winHeight = WINDOW_HEIGHT;
+static int g_rongCuaSo = CHIEU_RONG_CUA_SO;
+static int g_caoCuaSo  = CHIEU_CAO_CUA_SO;
 
-static AppState       g_state;
-static Canvas         g_canvas(WINDOW_WIDTH, WINDOW_HEIGHT);
-static UIManager      g_ui;
-static HistoryManager g_history(60);
+static TrangThaiUngDung g_trangThai;
+static BangVe           g_bangVe(CHIEU_RONG_CUA_SO, CHIEU_CAO_CUA_SO);
+static QuanLyGiaoDien   g_giaoDien;
+static QuanLyLichSu     g_lichSu(60);
 
-// Interactive drawing / dragging states
-static bool    g_wallPendingStart  = false;
-static Point2D g_wallStartPt;
-static bool    g_draggingSelected  = false;
-static Point2D g_lastDragPos;
-static bool    g_showClippedGhost  = true;
+// Trang thai ve / keo tuong tac
+static bool   g_dangChoDiemCuoiTuong = false;
+static Diem2D g_diemDauTuong;
+static bool   g_dangKeoDoiTuong      = false;
+static Diem2D g_viTriKeoTruoc;
+static bool   g_hienNetDutNgoaiXen   = true;
 
-// Clipping window corner handle drag: -1=none, 0=BL, 1=BR, 2=TR, 3=TL
-static int     g_clipHandleDrag    = -1;
+// Tay cam 4 goc khung xen: -1=khong, 0=duoi-trai, 1=duoi-phai, 2=tren-phai, 3=tren-trai
+static int    g_gocKhungXenDangKeo   = -1;
+
+static const char* TEP_LUU_MAC_DINH  = "floorplan_save.txt";
 
 // ============================================================================
-// Coordinate Conversion & Snap-to-Grid (TV2 - Day 1)
+// Chuyen doi toa do & Bat diem luoi
 // ============================================================================
-
-Point2D screenToCanvas(int mouseX, int mouseY) {
-    return Point2D(static_cast<double>(mouseX),
-                   static_cast<double>(g_winHeight - 1 - mouseY));
+Diem2D manHinhSangBangVe(int chuotX, int chuotY) {
+    return Diem2D(static_cast<double>(chuotX),
+                  static_cast<double>(g_caoCuaSo - 1 - chuotY));
 }
 
-Point2D snapToGrid(const Point2D& pt, int gridSize) {
-    if (gridSize <= 1) {
-        return pt;
+Diem2D batDiemLuoi(const Diem2D& diem, int buocLuoi) {
+    if (buocLuoi <= 1) {
+        return diem;
     }
-    Rect region = g_canvas.getCanvasRegion();
-    double relX = pt.x - static_cast<double>(region.x);
-    double relY = pt.y - static_cast<double>(region.y);
+    HinhChuNhat vung = g_bangVe.layVungVe();
+    double tuongDoiX = diem.x - static_cast<double>(vung.x);
+    double tuongDoiY = diem.y - static_cast<double>(vung.y);
 
-    double snappedX = std::floor(relX / gridSize + 0.5) * gridSize + static_cast<double>(region.x);
-    double snappedY = std::floor(relY / gridSize + 0.5) * gridSize + static_cast<double>(region.y);
+    double batX = std::floor(tuongDoiX / buocLuoi + 0.5) * buocLuoi + static_cast<double>(vung.x);
+    double batY = std::floor(tuongDoiY / buocLuoi + 0.5) * buocLuoi + static_cast<double>(vung.y);
 
-    return Point2D(snappedX, snappedY);
+    return Diem2D(batX, batY);
 }
 
-static Point2D applySnapIfEnabled(const Point2D& pt) {
-    return g_state.snapEnabled ? snapToGrid(pt, g_state.gridSize) : pt;
+static Diem2D apDungBatLuoiNeuBat(const Diem2D& diem) {
+    return g_trangThai.batDinhLuoi ? batDiemLuoi(diem, g_trangThai.buocLuoi) : diem;
 }
 
 // ============================================================================
-// Selection, Hit-Testing & Delete (TV2 - Day 4 & Day 5)
+// Chon doi tuong (Hit-Testing) & Xoa
 // ============================================================================
-static void clearSelection() {
-    for (size_t i = 0; i < g_state.walls.size(); ++i)      g_state.walls[i].selected = false;
-    for (size_t i = 0; i < g_state.doors.size(); ++i)      g_state.doors[i].selected = false;
-    for (size_t i = 0; i < g_state.windows.size(); ++i)    g_state.windows[i].selected = false;
-    for (size_t i = 0; i < g_state.furnitures.size(); ++i) g_state.furnitures[i].selected = false;
-    g_state.selectedType = SEL_NONE;
-    g_state.selectedId   = -1;
+static void boChonTatCa() {
+    for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i)   g_trangThai.dsTuong[i].dangChon = false;
+    for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i)   g_trangThai.dsCuaDi[i].dangChon = false;
+    for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i)   g_trangThai.dsCuaSo[i].dangChon = false;
+    for (size_t i = 0; i < g_trangThai.dsNoiThat.size(); ++i) g_trangThai.dsNoiThat[i].dangChon = false;
+    g_trangThai.loaiDangChon = CHON_KHONG;
+    g_trangThai.maDangChon   = -1;
 }
 
-static bool selectObjectAt(const Point2D& clickPt) {
-    clearSelection();
+static bool chonDoiTuongTai(const Diem2D& diemClick) {
+    boChonTatCa();
 
-    // 1. Doors
-    double bestDist = 16.0;
-    int bestIdx = -1;
-    for (size_t i = 0; i < g_state.doors.size(); ++i) {
-        const Door& d = g_state.doors[i];
-        Point2D proj;
+    // 1. Kiem tra Cua di
+    double khoangCachTotNhat = 16.0;
+    int chiSoTotNhat = -1;
+    for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+        const CuaDi& cua = g_trangThai.dsCuaDi[i];
+        Diem2D hinhChieu;
         double t = 0.0;
-        double distBase = closestPointOnSegment(clickPt, d.hinge, d.endPoint, proj, t);
+        double kcKhung = diemGanNhatTrenDoan(diemClick, cua.banLe, cua.diemCuoi, hinhChieu, t);
 
-        double rad = d.endAngle * PI / 180.0;
-        Point2D leafEnd(d.hinge.x + d.radius * std::cos(rad),
-                        d.hinge.y + d.radius * std::sin(rad));
-        double distLeaf = closestPointOnSegment(clickPt, d.hinge, leafEnd, proj, t);
-        double dist = std::min(distBase, distLeaf);
+        double rad = cua.gocKetThuc * SO_PI / 180.0;
+        Diem2D dauCanh(cua.banLe.x + cua.banKinh * std::cos(rad),
+                       cua.banLe.y + cua.banKinh * std::sin(rad));
+        double kcCanh = diemGanNhatTrenDoan(diemClick, cua.banLe, dauCanh, hinhChieu, t);
+        double kc = std::min(kcKhung, kcCanh);
 
-        if (dist <= bestDist) {
-            bestDist = dist;
-            bestIdx = static_cast<int>(i);
+        if (kc <= khoangCachTotNhat) {
+            khoangCachTotNhat = kc;
+            chiSoTotNhat = static_cast<int>(i);
         }
     }
-    if (bestIdx >= 0) {
-        g_state.doors[bestIdx].selected = true;
-        g_state.selectedType = SEL_DOOR;
-        g_state.selectedId   = g_state.doors[bestIdx].id;
-        g_state.statusMessage = "Selected Door (Move/Q-E/+-/F/Del)";
+    if (chiSoTotNhat >= 0) {
+        g_trangThai.dsCuaDi[chiSoTotNhat].dangChon = true;
+        g_trangThai.loaiDangChon = CHON_CUA_DI;
+        g_trangThai.maDangChon   = g_trangThai.dsCuaDi[chiSoTotNhat].ma;
+        g_trangThai.thongBaoTrangThai = "Da chon Cua di (Keo/Mui ten, Q/E, +/-, F, Del)";
         return true;
     }
 
-    // 2. Windows
-    bestDist = 15.0;
-    bestIdx = -1;
-    for (size_t i = 0; i < g_state.windows.size(); ++i) {
-        Point2D proj;
+    // 2. Kiem tra Cua so
+    khoangCachTotNhat = 15.0;
+    chiSoTotNhat = -1;
+    for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+        Diem2D hinhChieu;
         double t = 0.0;
-        double dist = closestPointOnSegment(clickPt, g_state.windows[i].p1, g_state.windows[i].p2, proj, t);
-        if (dist <= bestDist) {
-            bestDist = dist;
-            bestIdx = static_cast<int>(i);
+        double kc = diemGanNhatTrenDoan(diemClick, g_trangThai.dsCuaSo[i].d1, g_trangThai.dsCuaSo[i].d2, hinhChieu, t);
+        if (kc <= khoangCachTotNhat) {
+            khoangCachTotNhat = kc;
+            chiSoTotNhat = static_cast<int>(i);
         }
     }
-    if (bestIdx >= 0) {
-        g_state.windows[bestIdx].selected = true;
-        g_state.selectedType = SEL_WINDOW;
-        g_state.selectedId   = g_state.windows[bestIdx].id;
-        g_state.statusMessage = "Selected Window (Move/Q-E/+-/F/Del)";
+    if (chiSoTotNhat >= 0) {
+        g_trangThai.dsCuaSo[chiSoTotNhat].dangChon = true;
+        g_trangThai.loaiDangChon = CHON_CUA_SO;
+        g_trangThai.maDangChon   = g_trangThai.dsCuaSo[chiSoTotNhat].ma;
+        g_trangThai.thongBaoTrangThai = "Da chon Cua so (Keo/Mui ten, Q/E, +/-, F, Del)";
         return true;
     }
 
-    // 3. Furniture
-    for (int i = static_cast<int>(g_state.furnitures.size()) - 1; i >= 0; --i) {
-        const Furniture& f = g_state.furnitures[i];
-        bool hit = false;
-        if (f.type == FURN_ROUND_TABLE) {
-            hit = (pointDist(clickPt, f.center) <= f.radius + 8.0);
-        } else if (f.type == FURN_ELLIPSE_TABLE || f.type == FURN_SINK) {
-            double rx = std::max(8.0, f.width * 0.5 + 6.0);
-            double ry = std::max(8.0, f.height * 0.5 + 6.0);
-            double dx = (clickPt.x - f.center.x) / rx;
-            double dy = (clickPt.y - f.center.y) / ry;
-            hit = (dx * dx + dy * dy <= 1.0);
+    // 3. Kiem tra Noi that
+    for (int i = static_cast<int>(g_trangThai.dsNoiThat.size()) - 1; i >= 0; --i) {
+        const NoiThat& nt = g_trangThai.dsNoiThat[i];
+        bool trung = false;
+        if (nt.loai == NT_BAN_TRON) {
+            trung = (khoangCachDiem(diemClick, nt.tam) <= nt.banKinh + 8.0);
+        } else if (nt.loai == NT_BAN_BAU_DUC || nt.loai == NT_BON_RUA) {
+            double rx = std::max(8.0, nt.rong * 0.5 + 6.0);
+            double ry = std::max(8.0, nt.cao * 0.5 + 6.0);
+            double dx = (diemClick.x - nt.tam.x) / rx;
+            double dy = (diemClick.y - nt.tam.y) / ry;
+            trung = (dx * dx + dy * dy <= 1.0);
         } else {
-            Point2D local = rotatePointAround(clickPt, -f.angleDeg, f.center);
-            double hw = f.width * 0.5 + 8.0;
-            double hh = f.height * 0.5 + 8.0;
-            hit = (std::fabs(local.x - f.center.x) <= hw && std::fabs(local.y - f.center.y) <= hh);
+            Diem2D cucBo = quayDiemQuanhTam(diemClick, -nt.gocDo, nt.tam);
+            double nuaRong = nt.rong * 0.5 + 8.0;
+            double nuaCao  = nt.cao * 0.5 + 8.0;
+            trung = (std::fabs(cucBo.x - nt.tam.x) <= nuaRong && std::fabs(cucBo.y - nt.tam.y) <= nuaCao);
         }
 
-        if (hit) {
-            g_state.furnitures[i].selected = true;
-            g_state.selectedType = SEL_FURNITURE;
-            g_state.selectedId   = g_state.furnitures[i].id;
-            g_state.statusMessage = "Selected Furniture (Move/Q-E/+-/F/Del)";
+        if (trung) {
+            g_trangThai.dsNoiThat[i].dangChon = true;
+            g_trangThai.loaiDangChon = CHON_NOI_THAT;
+            g_trangThai.maDangChon   = g_trangThai.dsNoiThat[i].ma;
+            g_trangThai.thongBaoTrangThai = "Da chon Noi that (Keo/Mui ten, Q/E, +/-, F, Del)";
             return true;
         }
     }
 
-    // 4. Walls
-    bestDist = 14.0;
-    bestIdx = -1;
-    for (size_t i = 0; i < g_state.walls.size(); ++i) {
-        Point2D proj;
+    // 4. Kiem tra Tuong
+    khoangCachTotNhat = 14.0;
+    chiSoTotNhat = -1;
+    for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+        Diem2D hinhChieu;
         double t = 0.0;
-        double dist = closestPointOnSegment(clickPt, g_state.walls[i].p1, g_state.walls[i].p2, proj, t);
-        if (dist <= bestDist) {
-            bestDist = dist;
-            bestIdx = static_cast<int>(i);
+        double kc = diemGanNhatTrenDoan(diemClick, g_trangThai.dsTuong[i].d1, g_trangThai.dsTuong[i].d2, hinhChieu, t);
+        if (kc <= khoangCachTotNhat) {
+            khoangCachTotNhat = kc;
+            chiSoTotNhat = static_cast<int>(i);
         }
     }
-    if (bestIdx >= 0) {
-        g_state.walls[bestIdx].selected = true;
-        g_state.selectedType = SEL_WALL;
-        g_state.selectedId   = g_state.walls[bestIdx].id;
-        g_state.statusMessage = "Selected Wall (Move/Q-E/+-/F/Del)";
+    if (chiSoTotNhat >= 0) {
+        g_trangThai.dsTuong[chiSoTotNhat].dangChon = true;
+        g_trangThai.loaiDangChon = CHON_TUONG;
+        g_trangThai.maDangChon   = g_trangThai.dsTuong[chiSoTotNhat].ma;
+        g_trangThai.thongBaoTrangThai = "Da chon Tuong (Keo/Mui ten, Q/E, +/-, F, Del)";
         return true;
     }
 
-    g_state.statusMessage = "No object at click position";
+    g_trangThai.thongBaoTrangThai = "Khong co doi tuong tai vi tri click";
     return false;
 }
 
-static void deleteSelected() {
-    if (g_state.selectedType == SEL_NONE) {
-        g_state.statusMessage = "Select an object first to delete";
+static void xoaDoiTuongDangChon() {
+    if (g_trangThai.loaiDangChon == CHON_KHONG) {
+        g_trangThai.thongBaoTrangThai = "Hay chon mot doi tuong truoc khi xoa";
         return;
     }
 
-    g_history.pushSnapshot(g_state);
+    g_lichSu.luuBanSao(g_trangThai);
 
-    if (g_state.selectedType == SEL_WALL) {
-        for (size_t i = 0; i < g_state.walls.size(); ++i) {
-            if (g_state.walls[i].id == g_state.selectedId) {
-                g_state.walls.erase(g_state.walls.begin() + i);
-                g_state.statusMessage = "Deleted Wall";
+    if (g_trangThai.loaiDangChon == CHON_TUONG) {
+        for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+            if (g_trangThai.dsTuong[i].ma == g_trangThai.maDangChon) {
+                g_trangThai.dsTuong.erase(g_trangThai.dsTuong.begin() + i);
+                g_trangThai.thongBaoTrangThai = "Da xoa Tuong";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_DOOR) {
-        for (size_t i = 0; i < g_state.doors.size(); ++i) {
-            if (g_state.doors[i].id == g_state.selectedId) {
-                g_state.doors.erase(g_state.doors.begin() + i);
-                g_state.statusMessage = "Deleted Door";
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_DI) {
+        for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+            if (g_trangThai.dsCuaDi[i].ma == g_trangThai.maDangChon) {
+                g_trangThai.dsCuaDi.erase(g_trangThai.dsCuaDi.begin() + i);
+                g_trangThai.thongBaoTrangThai = "Da xoa Cua di";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_WINDOW) {
-        for (size_t i = 0; i < g_state.windows.size(); ++i) {
-            if (g_state.windows[i].id == g_state.selectedId) {
-                g_state.windows.erase(g_state.windows.begin() + i);
-                g_state.statusMessage = "Deleted Window";
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_SO) {
+        for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+            if (g_trangThai.dsCuaSo[i].ma == g_trangThai.maDangChon) {
+                g_trangThai.dsCuaSo.erase(g_trangThai.dsCuaSo.begin() + i);
+                g_trangThai.thongBaoTrangThai = "Da xoa Cua so";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_FURNITURE) {
-        for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
-            if (g_state.furnitures[i].id == g_state.selectedId) {
-                g_state.furnitures.erase(g_state.furnitures.begin() + i);
-                g_state.statusMessage = "Deleted Furniture";
+    } else if (g_trangThai.loaiDangChon == CHON_NOI_THAT) {
+        for (size_t i = 0; i < g_trangThai.dsNoiThat.size(); ++i) {
+            if (g_trangThai.dsNoiThat[i].ma == g_trangThai.maDangChon) {
+                g_trangThai.dsNoiThat.erase(g_trangThai.dsNoiThat.begin() + i);
+                g_trangThai.thongBaoTrangThai = "Da xoa Noi that";
                 break;
             }
         }
     }
 
-    clearSelection();
+    boChonTatCa();
 }
-
-static const char* DEFAULT_SAVE_FILE = "floorplan_save.txt";
 
 // ============================================================================
-// Interactive 2D Transformations on Selected Object (TV2)
+// Bien doi 2D tuong tac tren doi tuong dang chon
 // ============================================================================
-static void applyMatrixToAttachedOpenings(int wallId, const Matrix3x3& M, bool flipDoor = false) {
-    if (wallId <= 0) return;
-    for (size_t i = 0; i < g_state.doors.size(); ++i) {
-        if (g_state.doors[i].wallId == wallId) {
-            transformDoor(g_state.doors[i], M, flipDoor);
+static void apDungMaTranChoCuaGanTuong(int maTuong, const MaTran3x3& maTran, bool latCua = false) {
+    if (maTuong <= 0) return;
+    for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+        if (g_trangThai.dsCuaDi[i].maTuong == maTuong) {
+            bienDoiCuaDi(g_trangThai.dsCuaDi[i], maTran, latCua);
         }
     }
-    for (size_t i = 0; i < g_state.windows.size(); ++i) {
-        if (g_state.windows[i].wallId == wallId) {
-            transformWindow(g_state.windows[i], M);
-        }
-    }
-}
-
-static bool isWithinCanvasBounds(const Point2D& p) {
-    Rect r = g_canvas.getCanvasRegion();
-    return p.x >= r.x + 4 && p.x <= r.x + r.w - 4 &&
-           p.y >= r.y + 26 && p.y <= r.y + r.h - 4;
-}
-
-static void translateSelected(double tx, double ty, bool recordHistory) {
-    if (g_state.selectedType == SEL_NONE) return;
-    Matrix3x3 M = makeTranslation(tx, ty);
-
-    if (g_state.selectedType == SEL_WALL) {
-        for (size_t i = 0; i < g_state.walls.size(); ++i) {
-            if (g_state.walls[i].id == g_state.selectedId) {
-                Point2D np1 = applyMatrix(M, g_state.walls[i].p1);
-                Point2D np2 = applyMatrix(M, g_state.walls[i].p2);
-                if (!isWithinCanvasBounds(np1) && !isWithinCanvasBounds(np2)) return;
-                if (recordHistory) g_history.pushSnapshot(g_state);
-                transformWall(g_state.walls[i], M);
-                applyMatrixToAttachedOpenings(g_state.walls[i].id, M, false);
-                break;
-            }
-        }
-    } else if (g_state.selectedType == SEL_DOOR) {
-        for (size_t i = 0; i < g_state.doors.size(); ++i) {
-            if (g_state.doors[i].id == g_state.selectedId) {
-                Point2D nh = applyMatrix(M, g_state.doors[i].hinge);
-                if (!isWithinCanvasBounds(nh)) return;
-                if (recordHistory) g_history.pushSnapshot(g_state);
-                transformDoor(g_state.doors[i], M, false);
-                break;
-            }
-        }
-    } else if (g_state.selectedType == SEL_WINDOW) {
-        for (size_t i = 0; i < g_state.windows.size(); ++i) {
-            if (g_state.windows[i].id == g_state.selectedId) {
-                Point2D np1 = applyMatrix(M, g_state.windows[i].p1);
-                Point2D np2 = applyMatrix(M, g_state.windows[i].p2);
-                if (!isWithinCanvasBounds(np1) && !isWithinCanvasBounds(np2)) return;
-                if (recordHistory) g_history.pushSnapshot(g_state);
-                transformWindow(g_state.windows[i], M);
-                break;
-            }
-        }
-    } else if (g_state.selectedType == SEL_FURNITURE) {
-        for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
-            if (g_state.furnitures[i].id == g_state.selectedId) {
-                Point2D nc = applyMatrix(M, g_state.furnitures[i].center);
-                if (!isWithinCanvasBounds(nc)) return;
-                if (recordHistory) g_history.pushSnapshot(g_state);
-                transformFurniture(g_state.furnitures[i], M, 0.0, 1.0, 1.0);
-                break;
-            }
+    for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+        if (g_trangThai.dsCuaSo[i].maTuong == maTuong) {
+            bienDoiCuaSo(g_trangThai.dsCuaSo[i], maTran);
         }
     }
 }
 
-static void rotateSelected(double angleDeg) {
-    if (g_state.selectedType == SEL_NONE) return;
-    g_history.pushSnapshot(g_state);
+static bool namTrongGioiHanBangVe(const Diem2D& diem) {
+    HinhChuNhat vung = g_bangVe.layVungVe();
+    return diem.x >= vung.x + 4 && diem.x <= vung.x + vung.rong - 4 &&
+           diem.y >= vung.y + 26 && diem.y <= vung.y + vung.cao - 4;
+}
 
-    if (g_state.selectedType == SEL_WALL) {
-        for (size_t i = 0; i < g_state.walls.size(); ++i) {
-            if (g_state.walls[i].id == g_state.selectedId) {
-                Point2D c = getWallCenter(g_state.walls[i]);
-                Matrix3x3 M = makeRotationAround(angleDeg, c);
-                transformWall(g_state.walls[i], M);
-                applyMatrixToAttachedOpenings(g_state.walls[i].id, M, false);
-                g_state.statusMessage = "Rotated Wall (+ attached openings) around center";
+static void tinhTienDangChon(double tx, double ty, bool luuLichSu) {
+    if (g_trangThai.loaiDangChon == CHON_KHONG) return;
+    MaTran3x3 maTran = taoMaTranTinhTien(tx, ty);
+
+    if (g_trangThai.loaiDangChon == CHON_TUONG) {
+        for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+            if (g_trangThai.dsTuong[i].ma == g_trangThai.maDangChon) {
+                Diem2D moi1 = apDungMaTran(maTran, g_trangThai.dsTuong[i].d1);
+                Diem2D moi2 = apDungMaTran(maTran, g_trangThai.dsTuong[i].d2);
+                if (!namTrongGioiHanBangVe(moi1) && !namTrongGioiHanBangVe(moi2)) return;
+                if (luuLichSu) g_lichSu.luuBanSao(g_trangThai);
+                bienDoiTuong(g_trangThai.dsTuong[i], maTran);
+                apDungMaTranChoCuaGanTuong(g_trangThai.dsTuong[i].ma, maTran, false);
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_DOOR) {
-        for (size_t i = 0; i < g_state.doors.size(); ++i) {
-            if (g_state.doors[i].id == g_state.selectedId) {
-                Point2D c = g_state.doors[i].hinge;
-                transformDoor(g_state.doors[i], makeRotationAround(angleDeg, c), false);
-                g_state.statusMessage = "Rotated Door around hinge";
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_DI) {
+        for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+            if (g_trangThai.dsCuaDi[i].ma == g_trangThai.maDangChon) {
+                Diem2D banLeMoi = apDungMaTran(maTran, g_trangThai.dsCuaDi[i].banLe);
+                if (!namTrongGioiHanBangVe(banLeMoi)) return;
+                if (luuLichSu) g_lichSu.luuBanSao(g_trangThai);
+                bienDoiCuaDi(g_trangThai.dsCuaDi[i], maTran, false);
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_WINDOW) {
-        for (size_t i = 0; i < g_state.windows.size(); ++i) {
-            if (g_state.windows[i].id == g_state.selectedId) {
-                Point2D c((g_state.windows[i].p1.x + g_state.windows[i].p2.x) * 0.5,
-                          (g_state.windows[i].p1.y + g_state.windows[i].p2.y) * 0.5);
-                transformWindow(g_state.windows[i], makeRotationAround(angleDeg, c));
-                g_state.statusMessage = "Rotated Window around center";
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_SO) {
+        for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+            if (g_trangThai.dsCuaSo[i].ma == g_trangThai.maDangChon) {
+                Diem2D moi1 = apDungMaTran(maTran, g_trangThai.dsCuaSo[i].d1);
+                Diem2D moi2 = apDungMaTran(maTran, g_trangThai.dsCuaSo[i].d2);
+                if (!namTrongGioiHanBangVe(moi1) && !namTrongGioiHanBangVe(moi2)) return;
+                if (luuLichSu) g_lichSu.luuBanSao(g_trangThai);
+                bienDoiCuaSo(g_trangThai.dsCuaSo[i], maTran);
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_FURNITURE) {
-        for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
-            if (g_state.furnitures[i].id == g_state.selectedId) {
-                transformFurniture(g_state.furnitures[i], makeIdentity(), angleDeg, 1.0, 1.0);
-                g_state.statusMessage = "Rotated Furniture around center";
+    } else if (g_trangThai.loaiDangChon == CHON_NOI_THAT) {
+        for (size_t i = 0; i < g_trangThai.dsNoiThat.size(); ++i) {
+            if (g_trangThai.dsNoiThat[i].ma == g_trangThai.maDangChon) {
+                Diem2D tamMoi = apDungMaTran(maTran, g_trangThai.dsNoiThat[i].tam);
+                if (!namTrongGioiHanBangVe(tamMoi)) return;
+                if (luuLichSu) g_lichSu.luuBanSao(g_trangThai);
+                bienDoiNoiThat(g_trangThai.dsNoiThat[i], maTran, 0.0, 1.0, 1.0);
                 break;
             }
         }
     }
 }
 
-static void scaleSelected(double factor) {
-    if (g_state.selectedType == SEL_NONE || factor <= 0.0) return;
+static void quayDangChon(double gocDo) {
+    if (g_trangThai.loaiDangChon == CHON_KHONG) return;
+    g_lichSu.luuBanSao(g_trangThai);
 
-    if (g_state.selectedType == SEL_WALL) {
-        for (size_t i = 0; i < g_state.walls.size(); ++i) {
-            if (g_state.walls[i].id == g_state.selectedId) {
-                double curLen = pointDist(g_state.walls[i].p1, g_state.walls[i].p2);
-                if ((factor < 1.0 && curLen < 20.0) || (factor > 1.0 && curLen > 1000.0)) return;
-                g_history.pushSnapshot(g_state);
-                Point2D c = getWallCenter(g_state.walls[i]);
-                Matrix3x3 M = makeScaleAround(factor, factor, c);
-                transformWall(g_state.walls[i], M);
-                applyMatrixToAttachedOpenings(g_state.walls[i].id, M, false);
-                g_state.statusMessage = (factor > 1.0) ? "Scaled Wall UP" : "Scaled Wall DOWN";
+    if (g_trangThai.loaiDangChon == CHON_TUONG) {
+        for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+            if (g_trangThai.dsTuong[i].ma == g_trangThai.maDangChon) {
+                Diem2D tam = layTamTuong(g_trangThai.dsTuong[i]);
+                MaTran3x3 maTran = taoMaTranQuayQuanhTam(gocDo, tam);
+                bienDoiTuong(g_trangThai.dsTuong[i], maTran);
+                apDungMaTranChoCuaGanTuong(g_trangThai.dsTuong[i].ma, maTran, false);
+                g_trangThai.thongBaoTrangThai = "Da quay Tuong (+ cua gan kem) quanh tam";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_DOOR) {
-        for (size_t i = 0; i < g_state.doors.size(); ++i) {
-            if (g_state.doors[i].id == g_state.selectedId) {
-                double r = g_state.doors[i].radius;
-                if ((factor < 1.0 && r < 20.0) || (factor > 1.0 && r > 160.0)) return;
-                g_history.pushSnapshot(g_state);
-                Point2D c = g_state.doors[i].hinge;
-                transformDoor(g_state.doors[i], makeScaleAround(factor, factor, c), false);
-                g_state.statusMessage = (factor > 1.0) ? "Scaled Door UP" : "Scaled Door DOWN";
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_DI) {
+        for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+            if (g_trangThai.dsCuaDi[i].ma == g_trangThai.maDangChon) {
+                Diem2D tam = g_trangThai.dsCuaDi[i].banLe;
+                bienDoiCuaDi(g_trangThai.dsCuaDi[i], taoMaTranQuayQuanhTam(gocDo, tam), false);
+                g_trangThai.thongBaoTrangThai = "Da quay Cua di quanh ban le";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_WINDOW) {
-        for (size_t i = 0; i < g_state.windows.size(); ++i) {
-            if (g_state.windows[i].id == g_state.selectedId) {
-                double len = pointDist(g_state.windows[i].p1, g_state.windows[i].p2);
-                if ((factor < 1.0 && len < 20.0) || (factor > 1.0 && len > 400.0)) return;
-                g_history.pushSnapshot(g_state);
-                Point2D c((g_state.windows[i].p1.x + g_state.windows[i].p2.x) * 0.5,
-                          (g_state.windows[i].p1.y + g_state.windows[i].p2.y) * 0.5);
-                transformWindow(g_state.windows[i], makeScaleAround(factor, factor, c));
-                g_state.statusMessage = (factor > 1.0) ? "Scaled Window UP" : "Scaled Window DOWN";
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_SO) {
+        for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+            if (g_trangThai.dsCuaSo[i].ma == g_trangThai.maDangChon) {
+                Diem2D tam((g_trangThai.dsCuaSo[i].d1.x + g_trangThai.dsCuaSo[i].d2.x) * 0.5,
+                           (g_trangThai.dsCuaSo[i].d1.y + g_trangThai.dsCuaSo[i].d2.y) * 0.5);
+                bienDoiCuaSo(g_trangThai.dsCuaSo[i], taoMaTranQuayQuanhTam(gocDo, tam));
+                g_trangThai.thongBaoTrangThai = "Da quay Cua so quanh tam";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_FURNITURE) {
-        for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
-            if (g_state.furnitures[i].id == g_state.selectedId) {
-                Furniture& f = g_state.furnitures[i];
-                if (factor < 1.0 && (f.width < 20.0 || f.height < 16.0 || f.radius < 12.0)) return;
-                if (factor > 1.0 && (f.width > 300.0 || f.height > 250.0 || f.radius > 140.0)) return;
-                g_history.pushSnapshot(g_state);
-                transformFurniture(f, makeIdentity(), 0.0, factor, factor);
-                g_state.statusMessage = (factor > 1.0) ? "Scaled Furniture UP" : "Scaled Furniture DOWN";
+    } else if (g_trangThai.loaiDangChon == CHON_NOI_THAT) {
+        for (size_t i = 0; i < g_trangThai.dsNoiThat.size(); ++i) {
+            if (g_trangThai.dsNoiThat[i].ma == g_trangThai.maDangChon) {
+                bienDoiNoiThat(g_trangThai.dsNoiThat[i], taoMaTranDonVi(), gocDo, 1.0, 1.0);
+                g_trangThai.thongBaoTrangThai = "Da quay Noi that quanh tam";
                 break;
             }
         }
     }
 }
 
-static void reflectSelected() {
-    if (g_state.selectedType == SEL_NONE) return;
-    g_history.pushSnapshot(g_state);
+static void tyLeDangChon(double heSo) {
+    if (g_trangThai.loaiDangChon == CHON_KHONG || heSo <= 0.0) return;
 
-    if (g_state.selectedType == SEL_DOOR) {
-        for (size_t i = 0; i < g_state.doors.size(); ++i) {
-            if (g_state.doors[i].id == g_state.selectedId) {
-                transformDoor(g_state.doors[i], makeIdentity(), true);
-                g_state.statusMessage = "Flipped Door swing direction (2D Reflection)";
+    if (g_trangThai.loaiDangChon == CHON_TUONG) {
+        for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+            if (g_trangThai.dsTuong[i].ma == g_trangThai.maDangChon) {
+                double doDai = khoangCachDiem(g_trangThai.dsTuong[i].d1, g_trangThai.dsTuong[i].d2);
+                if ((heSo < 1.0 && doDai < 20.0) || (heSo > 1.0 && doDai > 1000.0)) return;
+                g_lichSu.luuBanSao(g_trangThai);
+                Diem2D tam = layTamTuong(g_trangThai.dsTuong[i]);
+                MaTran3x3 maTran = taoMaTranTyLeQuanhTam(heSo, heSo, tam);
+                bienDoiTuong(g_trangThai.dsTuong[i], maTran);
+                apDungMaTranChoCuaGanTuong(g_trangThai.dsTuong[i].ma, maTran, false);
+                g_trangThai.thongBaoTrangThai = (heSo > 1.0) ? "Phong to Tuong" : "Thu nho Tuong";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_WALL) {
-        for (size_t i = 0; i < g_state.walls.size(); ++i) {
-            if (g_state.walls[i].id == g_state.selectedId) {
-                Point2D c = getWallCenter(g_state.walls[i]);
-                Matrix3x3 M = makeReflectionLine(c, Point2D(c.x, c.y + 100.0));
-                transformWall(g_state.walls[i], M);
-                applyMatrixToAttachedOpenings(g_state.walls[i].id, M, true);
-                g_state.statusMessage = "Reflected Wall across vertical axis";
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_DI) {
+        for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+            if (g_trangThai.dsCuaDi[i].ma == g_trangThai.maDangChon) {
+                double bk = g_trangThai.dsCuaDi[i].banKinh;
+                if ((heSo < 1.0 && bk < 20.0) || (heSo > 1.0 && bk > 160.0)) return;
+                g_lichSu.luuBanSao(g_trangThai);
+                Diem2D tam = g_trangThai.dsCuaDi[i].banLe;
+                bienDoiCuaDi(g_trangThai.dsCuaDi[i], taoMaTranTyLeQuanhTam(heSo, heSo, tam), false);
+                g_trangThai.thongBaoTrangThai = (heSo > 1.0) ? "Phong to Cua di" : "Thu nho Cua di";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_WINDOW) {
-        for (size_t i = 0; i < g_state.windows.size(); ++i) {
-            if (g_state.windows[i].id == g_state.selectedId) {
-                Point2D c((g_state.windows[i].p1.x + g_state.windows[i].p2.x) * 0.5,
-                          (g_state.windows[i].p1.y + g_state.windows[i].p2.y) * 0.5);
-                Matrix3x3 M = makeReflectionLine(c, Point2D(c.x, c.y + 100.0));
-                transformWindow(g_state.windows[i], M);
-                g_state.statusMessage = "Reflected Window across vertical axis";
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_SO) {
+        for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+            if (g_trangThai.dsCuaSo[i].ma == g_trangThai.maDangChon) {
+                double doDai = khoangCachDiem(g_trangThai.dsCuaSo[i].d1, g_trangThai.dsCuaSo[i].d2);
+                if ((heSo < 1.0 && doDai < 20.0) || (heSo > 1.0 && doDai > 400.0)) return;
+                g_lichSu.luuBanSao(g_trangThai);
+                Diem2D tam((g_trangThai.dsCuaSo[i].d1.x + g_trangThai.dsCuaSo[i].d2.x) * 0.5,
+                           (g_trangThai.dsCuaSo[i].d1.y + g_trangThai.dsCuaSo[i].d2.y) * 0.5);
+                bienDoiCuaSo(g_trangThai.dsCuaSo[i], taoMaTranTyLeQuanhTam(heSo, heSo, tam));
+                g_trangThai.thongBaoTrangThai = (heSo > 1.0) ? "Phong to Cua so" : "Thu nho Cua so";
                 break;
             }
         }
-    } else if (g_state.selectedType == SEL_FURNITURE) {
-        for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
-            if (g_state.furnitures[i].id == g_state.selectedId) {
-                g_state.furnitures[i].angleDeg = -g_state.furnitures[i].angleDeg;
-                g_state.statusMessage = "Reflected Furniture orientation";
+    } else if (g_trangThai.loaiDangChon == CHON_NOI_THAT) {
+        for (size_t i = 0; i < g_trangThai.dsNoiThat.size(); ++i) {
+            if (g_trangThai.dsNoiThat[i].ma == g_trangThai.maDangChon) {
+                NoiThat& nt = g_trangThai.dsNoiThat[i];
+                if (heSo < 1.0 && (nt.rong < 20.0 || nt.cao < 16.0 || nt.banKinh < 12.0)) return;
+                if (heSo > 1.0 && (nt.rong > 300.0 || nt.cao > 250.0 || nt.banKinh > 140.0)) return;
+                g_lichSu.luuBanSao(g_trangThai);
+                bienDoiNoiThat(nt, taoMaTranDonVi(), 0.0, heSo, heSo);
+                g_trangThai.thongBaoTrangThai = (heSo > 1.0) ? "Phong to Noi that" : "Thu nho Noi that";
+                break;
+            }
+        }
+    }
+}
+
+static void doiXungDangChon() {
+    if (g_trangThai.loaiDangChon == CHON_KHONG) return;
+    g_lichSu.luuBanSao(g_trangThai);
+
+    if (g_trangThai.loaiDangChon == CHON_CUA_DI) {
+        for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+            if (g_trangThai.dsCuaDi[i].ma == g_trangThai.maDangChon) {
+                bienDoiCuaDi(g_trangThai.dsCuaDi[i], taoMaTranDonVi(), true);
+                g_trangThai.thongBaoTrangThai = "Da lat chieu mo Cua di (Doi xung 2D)";
+                break;
+            }
+        }
+    } else if (g_trangThai.loaiDangChon == CHON_TUONG) {
+        for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+            if (g_trangThai.dsTuong[i].ma == g_trangThai.maDangChon) {
+                Diem2D tam = layTamTuong(g_trangThai.dsTuong[i]);
+                MaTran3x3 maTran = taoMaTranDoiXungDuongThang(tam, Diem2D(tam.x, tam.y + 100.0));
+                bienDoiTuong(g_trangThai.dsTuong[i], maTran);
+                apDungMaTranChoCuaGanTuong(g_trangThai.dsTuong[i].ma, maTran, true);
+                g_trangThai.thongBaoTrangThai = "Da doi xung Tuong qua truc doc";
+                break;
+            }
+        }
+    } else if (g_trangThai.loaiDangChon == CHON_CUA_SO) {
+        for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+            if (g_trangThai.dsCuaSo[i].ma == g_trangThai.maDangChon) {
+                Diem2D tam((g_trangThai.dsCuaSo[i].d1.x + g_trangThai.dsCuaSo[i].d2.x) * 0.5,
+                           (g_trangThai.dsCuaSo[i].d1.y + g_trangThai.dsCuaSo[i].d2.y) * 0.5);
+                MaTran3x3 maTran = taoMaTranDoiXungDuongThang(tam, Diem2D(tam.x, tam.y + 100.0));
+                bienDoiCuaSo(g_trangThai.dsCuaSo[i], maTran);
+                g_trangThai.thongBaoTrangThai = "Da doi xung Cua so qua truc doc";
+                break;
+            }
+        }
+    } else if (g_trangThai.loaiDangChon == CHON_NOI_THAT) {
+        for (size_t i = 0; i < g_trangThai.dsNoiThat.size(); ++i) {
+            if (g_trangThai.dsNoiThat[i].ma == g_trangThai.maDangChon) {
+                g_trangThai.dsNoiThat[i].gocDo = -g_trangThai.dsNoiThat[i].gocDo;
+                g_trangThai.thongBaoTrangThai = "Da doi xung huong Noi that";
                 break;
             }
         }
@@ -490,1119 +489,1097 @@ static void reflectSelected() {
 }
 
 // ============================================================================
-// Interactive Clipping Window Corner Hit-Testing (TV1 - Day 5)
+// Kiem tra tay cam 4 goc khung xen hinh
 // ============================================================================
-static int hitTestClipHandle(const Point2D& pt) {
-    if (!g_state.clipWindow.enabled) return -1;
-    const Point2D corners[4] = {
-        Point2D(g_state.clipWindow.xmin, g_state.clipWindow.ymin), // 0: BL
-        Point2D(g_state.clipWindow.xmax, g_state.clipWindow.ymin), // 1: BR
-        Point2D(g_state.clipWindow.xmax, g_state.clipWindow.ymax), // 2: TR
-        Point2D(g_state.clipWindow.xmin, g_state.clipWindow.ymax)  // 3: TL
+static int kiemTraGocKhungXen(const Diem2D& diem) {
+    if (!g_trangThai.khungXen.dangBat) return -1;
+    const Diem2D dsGoc[4] = {
+        Diem2D(g_trangThai.khungXen.xMin, g_trangThai.khungXen.yMin),
+        Diem2D(g_trangThai.khungXen.xMax, g_trangThai.khungXen.yMin),
+        Diem2D(g_trangThai.khungXen.xMax, g_trangThai.khungXen.yMax),
+        Diem2D(g_trangThai.khungXen.xMin, g_trangThai.khungXen.yMax)
     };
     for (int i = 0; i < 4; ++i) {
-        if (pointDist(pt, corners[i]) <= 14.0) {
+        if (khoangCachDiem(diem, dsGoc[i]) <= 14.0) {
             return i;
         }
     }
     return -1;
 }
 
-static void updateClipHandle(int handleIdx, const Point2D& pt) {
-    Rect reg = g_canvas.getCanvasRegion();
-    int px = std::max(reg.x + 10, std::min(reg.x + reg.w - 10, toPixel(pt.x)));
-    int py = std::max(reg.y + 10, std::min(reg.y + reg.h - 10, toPixel(pt.y)));
-    const int minSize = 40;
+static void capNhatGocKhungXen(int chiSoGoc, const Diem2D& diem) {
+    HinhChuNhat vung = g_bangVe.layVungVe();
+    int px = std::max(vung.x + 10, std::min(vung.x + vung.rong - 10, sangPixel(diem.x)));
+    int py = std::max(vung.y + 10, std::min(vung.y + vung.cao - 10, sangPixel(diem.y)));
+    const int kichThuocToiThieu = 40;
 
-    if (handleIdx == 0) { // BL
-        g_state.clipWindow.xmin = std::min(px, g_state.clipWindow.xmax - minSize);
-        g_state.clipWindow.ymin = std::min(py, g_state.clipWindow.ymax - minSize);
-    } else if (handleIdx == 1) { // BR
-        g_state.clipWindow.xmax = std::max(px, g_state.clipWindow.xmin + minSize);
-        g_state.clipWindow.ymin = std::min(py, g_state.clipWindow.ymax - minSize);
-    } else if (handleIdx == 2) { // TR
-        g_state.clipWindow.xmax = std::max(px, g_state.clipWindow.xmin + minSize);
-        g_state.clipWindow.ymax = std::max(py, g_state.clipWindow.ymin + minSize);
-    } else if (handleIdx == 3) { // TL
-        g_state.clipWindow.xmin = std::min(px, g_state.clipWindow.xmax - minSize);
-        g_state.clipWindow.ymax = std::max(py, g_state.clipWindow.ymin + minSize);
+    if (chiSoGoc == 0) {
+        g_trangThai.khungXen.xMin = std::min(px, g_trangThai.khungXen.xMax - kichThuocToiThieu);
+        g_trangThai.khungXen.yMin = std::min(py, g_trangThai.khungXen.yMax - kichThuocToiThieu);
+    } else if (chiSoGoc == 1) {
+        g_trangThai.khungXen.xMax = std::max(px, g_trangThai.khungXen.xMin + kichThuocToiThieu);
+        g_trangThai.khungXen.yMin = std::min(py, g_trangThai.khungXen.yMax - kichThuocToiThieu);
+    } else if (chiSoGoc == 2) {
+        g_trangThai.khungXen.xMax = std::max(px, g_trangThai.khungXen.xMin + kichThuocToiThieu);
+        g_trangThai.khungXen.yMax = std::max(py, g_trangThai.khungXen.yMin + kichThuocToiThieu);
+    } else if (chiSoGoc == 3) {
+        g_trangThai.khungXen.xMin = std::min(px, g_trangThai.khungXen.xMax - kichThuocToiThieu);
+        g_trangThai.khungXen.yMax = std::max(py, g_trangThai.khungXen.yMin + kichThuocToiThieu);
     }
 }
 
 // ============================================================================
-// Snap Door / Window to Nearest Wall & Furniture Placement
+// Bat dinh Cua di / Cua so len tuong gan nhat & Dat noi that
 // ============================================================================
-struct WallHit {
-    int wallIndex;
-    Point2D projectedPt;
-    double distance;
+struct KetQuaTimTuong {
+    int chiSoTuong;
+    Diem2D diemChieu;
+    double khoangCach;
 
-    WallHit() : wallIndex(-1), projectedPt(), distance(1e9) {}
+    KetQuaTimTuong() : chiSoTuong(-1), diemChieu(), khoangCach(1e9) {}
 };
 
-static WallHit findNearestWall(const Point2D& pt, double maxDist) {
-    WallHit best;
-    for (size_t i = 0; i < g_state.walls.size(); ++i) {
-        Point2D proj;
+static KetQuaTimTuong timTuongGanNhat(const Diem2D& diem, double khoangCachToiDa) {
+    KetQuaTimTuong totNhat;
+    for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+        Diem2D chieu;
         double t = 0.0;
-        double d = closestPointOnSegment(pt, g_state.walls[i].p1, g_state.walls[i].p2, proj, t);
-        if (d <= maxDist && d < best.distance) {
-            best.wallIndex   = static_cast<int>(i);
-            best.projectedPt = proj;
-            best.distance    = d;
+        double kc = diemGanNhatTrenDoan(diem, g_trangThai.dsTuong[i].d1, g_trangThai.dsTuong[i].d2, chieu, t);
+        if (kc <= khoangCachToiDa && kc < totNhat.khoangCach) {
+            totNhat.chiSoTuong = static_cast<int>(i);
+            totNhat.diemChieu  = chieu;
+            totNhat.khoangCach = kc;
         }
     }
-    return best;
+    return totNhat;
 }
 
-static void placeDoorAt(const Point2D& clickPt) {
-    g_history.pushSnapshot(g_state);
+static void datCuaDiTai(const Diem2D& diemClick) {
+    g_lichSu.luuBanSao(g_trangThai);
 
-    const double defaultLen = 48.0;
-    WallHit hit = findNearestWall(clickPt, 30.0);
+    const double chieuDaiMacDinh = 48.0;
+    KetQuaTimTuong kq = timTuongGanNhat(diemClick, 30.0);
 
-    Door d;
-    d.id = g_state.nextEntityId++;
-    d.color = Colors::DOOR_ORANGE;
-    d.swingDir = 1;
+    CuaDi cua;
+    cua.ma = g_trangThai.maTiepTheo++;
+    cua.mau = BangMau::CUA_DI_CAM;
+    cua.huongMo = 1;
 
-    if (hit.wallIndex >= 0) {
-        const Wall& w = g_state.walls[hit.wallIndex];
-        double wallLen = pointDist(w.p1, w.p2);
-        if (wallLen < 12.0) return;
+    if (kq.chiSoTuong >= 0) {
+        const Tuong& t = g_trangThai.dsTuong[kq.chiSoTuong];
+        double daiTuong = khoangCachDiem(t.d1, t.d2);
+        if (daiTuong < 12.0) return;
 
-        double ux = (w.p2.x - w.p1.x) / wallLen;
-        double uy = (w.p2.y - w.p1.y) / wallLen;
-        double len = std::min(defaultLen, wallLen * 0.7);
+        double ux = (t.d2.x - t.d1.x) / daiTuong;
+        double uy = (t.d2.y - t.d1.y) / daiTuong;
+        double dai = std::min(chieuDaiMacDinh, daiTuong * 0.7);
 
-        double projDist = (hit.projectedPt.x - w.p1.x) * ux + (hit.projectedPt.y - w.p1.y) * uy;
-        double half = len * 0.5;
-        if (projDist < half) projDist = half;
-        if (projDist > wallLen - half) projDist = wallLen - half;
+        double viTriChieu = (kq.diemChieu.x - t.d1.x) * ux + (kq.diemChieu.y - t.d1.y) * uy;
+        double nua = dai * 0.5;
+        if (viTriChieu < nua) viTriChieu = nua;
+        if (viTriChieu > daiTuong - nua) viTriChieu = daiTuong - nua;
 
-        d.wallId   = w.id;
-        d.hinge    = Point2D(w.p1.x + (projDist - half) * ux, w.p1.y + (projDist - half) * uy);
-        d.endPoint = Point2D(w.p1.x + (projDist + half) * ux, w.p1.y + (projDist + half) * uy);
-        d.radius   = len;
+        cua.maTuong  = t.ma;
+        cua.banLe    = Diem2D(t.d1.x + (viTriChieu - nua) * ux, t.d1.y + (viTriChieu - nua) * uy);
+        cua.diemCuoi = Diem2D(t.d1.x + (viTriChieu + nua) * ux, t.d1.y + (viTriChieu + nua) * uy);
+        cua.banKinh  = dai;
 
-        double baseAngle = std::atan2(uy, ux) * 180.0 / PI;
-        d.startAngle = baseAngle;
-        d.endAngle   = baseAngle + 90.0;
-        g_state.statusMessage = "Placed Door snapped to wall";
+        double gocGoc = std::atan2(uy, ux) * 180.0 / SO_PI;
+        cua.gocBatDau  = gocGoc;
+        cua.gocKetThuc = gocGoc + 90.0;
+        g_trangThai.thongBaoTrangThai = "Da dat Cua di bat dinh len tuong";
     } else {
-        Point2D p = applySnapIfEnabled(clickPt);
-        d.wallId     = -1;
-        d.hinge      = p;
-        d.endPoint   = Point2D(p.x + defaultLen, p.y);
-        d.radius     = defaultLen;
-        d.startAngle = 0.0;
-        d.endAngle   = 90.0;
-        g_state.statusMessage = "Placed standalone Door";
+        Diem2D p = apDungBatLuoiNeuBat(diemClick);
+        cua.maTuong    = -1;
+        cua.banLe      = p;
+        cua.diemCuoi   = Diem2D(p.x + chieuDaiMacDinh, p.y);
+        cua.banKinh    = chieuDaiMacDinh;
+        cua.gocBatDau  = 0.0;
+        cua.gocKetThuc = 90.0;
+        g_trangThai.thongBaoTrangThai = "Da dat Cua di doc lap";
     }
 
-    g_state.doors.push_back(d);
+    g_trangThai.dsCuaDi.push_back(cua);
 }
 
-static void placeWindowAt(const Point2D& clickPt) {
-    g_history.pushSnapshot(g_state);
+static void datCuaSoTai(const Diem2D& diemClick) {
+    g_lichSu.luuBanSao(g_trangThai);
 
-    const double defaultLen = 64.0;
-    WallHit hit = findNearestWall(clickPt, 30.0);
+    const double chieuDaiMacDinh = 64.0;
+    KetQuaTimTuong kq = timTuongGanNhat(diemClick, 30.0);
 
-    WindowOpening win;
-    win.id        = g_state.nextEntityId++;
-    win.thickness = 6;
-    win.color     = Colors::WINDOW_BLUE;
+    CuaSo cuaSo;
+    cuaSo.ma    = g_trangThai.maTiepTheo++;
+    cuaSo.doDay = 6;
+    cuaSo.mau   = BangMau::CUA_SO_XANH;
 
-    if (hit.wallIndex >= 0) {
-        const Wall& w = g_state.walls[hit.wallIndex];
-        double wallLen = pointDist(w.p1, w.p2);
-        if (wallLen < 12.0) return;
+    if (kq.chiSoTuong >= 0) {
+        const Tuong& t = g_trangThai.dsTuong[kq.chiSoTuong];
+        double daiTuong = khoangCachDiem(t.d1, t.d2);
+        if (daiTuong < 12.0) return;
 
-        double ux = (w.p2.x - w.p1.x) / wallLen;
-        double uy = (w.p2.y - w.p1.y) / wallLen;
-        double len = std::min(defaultLen, wallLen * 0.75);
+        double ux = (t.d2.x - t.d1.x) / daiTuong;
+        double uy = (t.d2.y - t.d1.y) / daiTuong;
+        double dai = std::min(chieuDaiMacDinh, daiTuong * 0.75);
 
-        double projDist = (hit.projectedPt.x - w.p1.x) * ux + (hit.projectedPt.y - w.p1.y) * uy;
-        double half = len * 0.5;
-        if (projDist < half) projDist = half;
-        if (projDist > wallLen - half) projDist = wallLen - half;
+        double viTriChieu = (kq.diemChieu.x - t.d1.x) * ux + (kq.diemChieu.y - t.d1.y) * uy;
+        double nua = dai * 0.5;
+        if (viTriChieu < nua) viTriChieu = nua;
+        if (viTriChieu > daiTuong - nua) viTriChieu = daiTuong - nua;
 
-        win.wallId = w.id;
-        win.p1 = Point2D(w.p1.x + (projDist - half) * ux, w.p1.y + (projDist - half) * uy);
-        win.p2 = Point2D(w.p1.x + (projDist + half) * ux, w.p1.y + (projDist + half) * uy);
-        g_state.statusMessage = "Placed Window snapped to wall";
+        cuaSo.maTuong = t.ma;
+        cuaSo.d1 = Diem2D(t.d1.x + (viTriChieu - nua) * ux, t.d1.y + (viTriChieu - nua) * uy);
+        cuaSo.d2 = Diem2D(t.d1.x + (viTriChieu + nua) * ux, t.d1.y + (viTriChieu + nua) * uy);
+        g_trangThai.thongBaoTrangThai = "Da dat Cua so bat dinh len tuong";
     } else {
-        Point2D p = applySnapIfEnabled(clickPt);
-        win.wallId = -1;
-        win.p1 = Point2D(p.x - defaultLen * 0.5, p.y);
-        win.p2 = Point2D(p.x + defaultLen * 0.5, p.y);
-        g_state.statusMessage = "Placed standalone Window";
+        Diem2D p = apDungBatLuoiNeuBat(diemClick);
+        cuaSo.maTuong = -1;
+        cuaSo.d1 = Diem2D(p.x - chieuDaiMacDinh * 0.5, p.y);
+        cuaSo.d2 = Diem2D(p.x + chieuDaiMacDinh * 0.5, p.y);
+        g_trangThai.thongBaoTrangThai = "Da dat Cua so doc lap";
     }
 
-    g_state.windows.push_back(win);
+    g_trangThai.dsCuaSo.push_back(cuaSo);
 }
 
-static void placeFurnitureAt(const Point2D& snappedPt) {
-    g_history.pushSnapshot(g_state);
+static void datNoiThatTai(const Diem2D& diemBatLuoi) {
+    g_lichSu.luuBanSao(g_trangThai);
 
-    Furniture f;
-    f.id     = g_state.nextEntityId++;
-    f.type   = g_state.activeFurnitureType;
-    f.center = snappedPt;
-    f.color  = Colors::FURNITURE;
+    NoiThat nt;
+    nt.ma   = g_trangThai.maTiepTheo++;
+    nt.loai = g_trangThai.loaiNoiThatHienTai;
+    nt.tam  = diemBatLuoi;
+    nt.mau  = BangMau::NOI_THAT;
 
-    if (f.type == FURN_CLOSET) {
-        f.width  = 80.0;
-        f.height = 36.0;
-        g_state.statusMessage = "Placed Closet (Tab to switch furniture type)";
-    } else if (f.type == FURN_ROUND_TABLE) {
-        f.radius = 34.0;
-        g_state.statusMessage = "Placed Round Table (Midpoint Circle)";
+    if (nt.loai == NT_TU) {
+        nt.rong = 80.0;
+        nt.cao  = 36.0;
+        g_trangThai.thongBaoTrangThai = "Da dat Tu (Tab de doi loai noi that)";
+    } else if (nt.loai == NT_BAN_TRON) {
+        nt.banKinh = 34.0;
+        g_trangThai.thongBaoTrangThai = "Da dat Ban tron (Midpoint Circle)";
     } else {
-        f.width  = 96.0;
-        f.height = 56.0;
-        g_state.statusMessage = "Placed Oval Table (Midpoint Ellipse)";
+        nt.rong = 96.0;
+        nt.cao  = 56.0;
+        g_trangThai.thongBaoTrangThai = "Da dat Ban bau duc (Midpoint Ellipse)";
     }
 
-    g_state.furnitures.push_back(f);
+    g_trangThai.dsNoiThat.push_back(nt);
 }
 
 // ============================================================================
-// Sample Floorplan: Future_Apartment (TV3 - Day 5, Press M to load)
+// Nap can ho mau Future_Apartment (Phim M)
 // ============================================================================
-static void loadSampleApartment(bool recordHistory = false) {
-    if (recordHistory) {
-        g_history.pushSnapshot(g_state);
+static void taiCanHoMau(bool luuLichSu = false) {
+    if (luuLichSu) {
+        g_lichSu.luuBanSao(g_trangThai);
     }
 
-    g_state.walls.clear();
-    g_state.doors.clear();
-    g_state.windows.clear();
-    g_state.furnitures.clear();
-    g_state.roomSeeds.clear();
-    g_state.roomLabels.clear();
-    clearSelection();
-    g_state.nextEntityId   = 1;
-    g_state.nextRoomNumber = 1;
+    g_trangThai.dsTuong.clear();
+    g_trangThai.dsCuaDi.clear();
+    g_trangThai.dsCuaSo.clear();
+    g_trangThai.dsNoiThat.clear();
+    g_trangThai.dsHatGiongPhong.clear();
+    g_trangThai.dsNhanPhong.clear();
+    boChonTatCa();
+    g_trangThai.maTiepTheo      = 1;
+    g_trangThai.soPhongTiepTheo = 1;
 
-    // Default Clipping Window slicing across apartment for instant Cohen-Sutherland demo
-    g_state.clipWindow.xmin = 340;
-    g_state.clipWindow.ymin = 224;
-    g_state.clipWindow.xmax = 820;
-    g_state.clipWindow.ymax = 584;
+    g_trangThai.khungXen.xMin = 340;
+    g_trangThai.khungXen.yMin = 224;
+    g_trangThai.khungXen.xMax = 820;
+    g_trangThai.khungXen.yMax = 584;
 
-    // Outer perimeter walls (720 x 480 px -> 36.0m x 24.0m at 20px/m)
-    int wBottom = g_state.nextEntityId++;
-    int wRight  = g_state.nextEntityId++;
-    int wTop    = g_state.nextEntityId++;
-    int wLeft   = g_state.nextEntityId++;
-    g_state.walls.push_back(Wall(wBottom, Point2D(220, 164), Point2D(940, 164), 6)); // Bottom
-    g_state.walls.push_back(Wall(wRight,  Point2D(940, 164), Point2D(940, 644), 6)); // Right
-    g_state.walls.push_back(Wall(wTop,    Point2D(940, 644), Point2D(220, 644), 6)); // Top
-    g_state.walls.push_back(Wall(wLeft,   Point2D(220, 644), Point2D(220, 164), 6)); // Left
+    int maTuongDuoi = g_trangThai.maTiepTheo++;
+    int maTuongPhai = g_trangThai.maTiepTheo++;
+    int maTuongTren = g_trangThai.maTiepTheo++;
+    int maTuongTrai = g_trangThai.maTiepTheo++;
+    g_trangThai.dsTuong.push_back(Tuong(maTuongDuoi, Diem2D(220, 164), Diem2D(940, 164), 6));
+    g_trangThai.dsTuong.push_back(Tuong(maTuongPhai, Diem2D(940, 164), Diem2D(940, 644), 6));
+    g_trangThai.dsTuong.push_back(Tuong(maTuongTren, Diem2D(940, 644), Diem2D(220, 644), 6));
+    g_trangThai.dsTuong.push_back(Tuong(maTuongTrai, Diem2D(220, 644), Diem2D(220, 164), 6));
 
-    // Interior partitions forming 5 closed rooms
-    int wMidHoriz = g_state.nextEntityId++;
-    int wBedWC    = g_state.nextEntityId++;
-    int wWCKitch  = g_state.nextEntityId++;
-    int wLivStudy = g_state.nextEntityId++;
-    g_state.walls.push_back(Wall(wMidHoriz, Point2D(220, 404), Point2D(940, 404), 5)); // Mid horizontal
-    g_state.walls.push_back(Wall(wBedWC,    Point2D(500, 404), Point2D(500, 644), 5)); // Bedroom1 | WC
-    g_state.walls.push_back(Wall(wWCKitch,  Point2D(660, 404), Point2D(660, 644), 5)); // WC | Kitchen
-    g_state.walls.push_back(Wall(wLivStudy, Point2D(620, 164), Point2D(620, 404), 5)); // Living | Study
+    int maTuongGiuaNgang = g_trangThai.maTiepTheo++;
+    int maTuongNguWC     = g_trangThai.maTiepTheo++;
+    int maTuongWCBep     = g_trangThai.maTiepTheo++;
+    int maTuongKhachHoc  = g_trangThai.maTiepTheo++;
+    g_trangThai.dsTuong.push_back(Tuong(maTuongGiuaNgang, Diem2D(220, 404), Diem2D(940, 404), 5));
+    g_trangThai.dsTuong.push_back(Tuong(maTuongNguWC,     Diem2D(500, 404), Diem2D(500, 644), 5));
+    g_trangThai.dsTuong.push_back(Tuong(maTuongWCBep,     Diem2D(660, 404), Diem2D(660, 644), 5));
+    g_trangThai.dsTuong.push_back(Tuong(maTuongKhachHoc,  Diem2D(620, 164), Diem2D(620, 404), 5));
 
-    // Room Labels
-    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Living Room", Point2D(420, 210)));
-    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Bedroom 1",   Point2D(360, 470)));
-    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "WC",          Point2D(580, 470)));
-    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Kitchen",     Point2D(800, 450)));
-    g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++, "Study",       Point2D(760, 210)));
-    g_state.nextRoomNumber = 6;
+    g_trangThai.dsNhanPhong.push_back(NhanPhong(g_trangThai.maTiepTheo++, "Living Room", Diem2D(420, 210)));
+    g_trangThai.dsNhanPhong.push_back(NhanPhong(g_trangThai.maTiepTheo++, "Bedroom 1",   Diem2D(360, 470)));
+    g_trangThai.dsNhanPhong.push_back(NhanPhong(g_trangThai.maTiepTheo++, "WC",          Diem2D(580, 470)));
+    g_trangThai.dsNhanPhong.push_back(NhanPhong(g_trangThai.maTiepTheo++, "Kitchen",     Diem2D(800, 450)));
+    g_trangThai.dsNhanPhong.push_back(NhanPhong(g_trangThai.maTiepTheo++, "Study",       Diem2D(760, 210)));
+    g_trangThai.soPhongTiepTheo = 6;
 
-    // Doors (Orange + Midpoint 1/4 swing arc, linked to host wallId)
-    auto addDoor = [&](int hostWallId, Point2D hinge, Point2D endPt, int swingDir) {
-        Door d;
-        d.id       = g_state.nextEntityId++;
-        d.wallId   = hostWallId;
-        d.hinge    = hinge;
-        d.endPoint = endPt;
-        d.radius   = pointDist(hinge, endPt);
-        d.swingDir = swingDir;
-        double base = std::atan2(endPt.y - hinge.y, endPt.x - hinge.x) * 180.0 / PI;
-        d.startAngle = base;
-        d.endAngle   = base + (swingDir >= 0 ? 90.0 : -90.0);
-        d.color      = Colors::DOOR_ORANGE;
-        g_state.doors.push_back(d);
+    auto themCuaDi = [&](int maTuongChu, Diem2D banLe, Diem2D diemCuoi, int huongMo) {
+        CuaDi c;
+        c.ma       = g_trangThai.maTiepTheo++;
+        c.maTuong  = maTuongChu;
+        c.banLe    = banLe;
+        c.diemCuoi = diemCuoi;
+        c.banKinh  = khoangCachDiem(banLe, diemCuoi);
+        c.huongMo  = huongMo;
+        double goc = std::atan2(diemCuoi.y - banLe.y, diemCuoi.x - banLe.x) * 180.0 / SO_PI;
+        c.gocBatDau  = goc;
+        c.gocKetThuc = goc + (huongMo >= 0 ? 90.0 : -90.0);
+        c.mau        = BangMau::CUA_DI_CAM;
+        g_trangThai.dsCuaDi.push_back(c);
     };
 
-    addDoor(wBottom,   Point2D(280, 164), Point2D(340, 164),  1); // Main entrance
-    addDoor(wMidHoriz, Point2D(400, 404), Point2D(456, 404),  1); // Bedroom 1
-    addDoor(wMidHoriz, Point2D(540, 404), Point2D(592, 404),  1); // WC
-    addDoor(wMidHoriz, Point2D(700, 404), Point2D(756, 404),  1); // Kitchen
-    addDoor(wLivStudy, Point2D(620, 254), Point2D(620, 310), -1); // Study (opens right into Study)
+    themCuaDi(maTuongDuoi,      Diem2D(280, 164), Diem2D(340, 164),  1);
+    themCuaDi(maTuongGiuaNgang, Diem2D(400, 404), Diem2D(456, 404),  1);
+    themCuaDi(maTuongGiuaNgang, Diem2D(540, 404), Diem2D(592, 404),  1);
+    themCuaDi(maTuongGiuaNgang, Diem2D(700, 404), Diem2D(756, 404),  1);
+    themCuaDi(maTuongKhachHoc,  Diem2D(620, 254), Diem2D(620, 310), -1);
 
-    // Windows (Blue, linked to host wallId)
-    auto addWin = [&](int hostWallId, Point2D p1, Point2D p2) {
-        WindowOpening w;
-        w.id        = g_state.nextEntityId++;
-        w.wallId    = hostWallId;
-        w.p1        = p1;
-        w.p2        = p2;
-        w.thickness = 6;
-        w.color     = Colors::WINDOW_BLUE;
-        g_state.windows.push_back(w);
+    auto themCuaSo = [&](int maTuongChu, Diem2D d1, Diem2D d2) {
+        CuaSo cs;
+        cs.ma      = g_trangThai.maTiepTheo++;
+        cs.maTuong = maTuongChu;
+        cs.d1      = d1;
+        cs.d2      = d2;
+        cs.doDay   = 6;
+        cs.mau     = BangMau::CUA_SO_XANH;
+        g_trangThai.dsCuaSo.push_back(cs);
     };
 
-    addWin(wBottom, Point2D(420, 164), Point2D(560, 164)); // Living front
-    addWin(wTop,    Point2D(280, 644), Point2D(420, 644)); // Bedroom 1 top
-    addWin(wTop,    Point2D(740, 644), Point2D(880, 644)); // Kitchen top
-    addWin(wRight,  Point2D(940, 224), Point2D(940, 344)); // Study right
+    themCuaSo(maTuongDuoi, Diem2D(420, 164), Diem2D(560, 164));
+    themCuaSo(maTuongTren, Diem2D(280, 644), Diem2D(420, 644));
+    themCuaSo(maTuongTren, Diem2D(740, 644), Diem2D(880, 644));
+    themCuaSo(maTuongPhai, Diem2D(940, 224), Diem2D(940, 344));
 
-    // Furniture (Closet + Round Table + Oval Dining Table + Oval Sink)
-    Furniture sofa;
-    sofa.id = g_state.nextEntityId++;
-    sofa.type = FURN_CLOSET;
-    sofa.center = Point2D(280, 304);
-    sofa.width = 48.0;
-    sofa.height = 110.0;
-    g_state.furnitures.push_back(sofa);
+    NoiThat gheSofa;
+    gheSofa.ma = g_trangThai.maTiepTheo++;
+    gheSofa.loai = NT_TU;
+    gheSofa.tam = Diem2D(280, 304);
+    gheSofa.rong = 48.0;
+    gheSofa.cao = 110.0;
+    g_trangThai.dsNoiThat.push_back(gheSofa);
 
-    Furniture coffeeTable;
-    coffeeTable.id = g_state.nextEntityId++;
-    coffeeTable.type = FURN_ROUND_TABLE;
-    coffeeTable.center = Point2D(420, 304);
-    coffeeTable.radius = 36.0;
-    g_state.furnitures.push_back(coffeeTable);
+    NoiThat banTra;
+    banTra.ma = g_trangThai.maTiepTheo++;
+    banTra.loai = NT_BAN_TRON;
+    banTra.tam = Diem2D(420, 304);
+    banTra.banKinh = 36.0;
+    g_trangThai.dsNoiThat.push_back(banTra);
 
-    Furniture wardrobe;
-    wardrobe.id = g_state.nextEntityId++;
-    wardrobe.type = FURN_CLOSET;
-    wardrobe.center = Point2D(340, 584);
-    wardrobe.width = 130.0;
-    wardrobe.height = 40.0;
-    g_state.furnitures.push_back(wardrobe);
+    NoiThat tuQuanAo;
+    tuQuanAo.ma = g_trangThai.maTiepTheo++;
+    tuQuanAo.loai = NT_TU;
+    tuQuanAo.tam = Diem2D(340, 584);
+    tuQuanAo.rong = 130.0;
+    tuQuanAo.cao = 40.0;
+    g_trangThai.dsNoiThat.push_back(tuQuanAo);
 
-    Furniture sink;
-    sink.id = g_state.nextEntityId++;
-    sink.type = FURN_SINK;
-    sink.center = Point2D(580, 564);
-    sink.width = 66.0;
-    sink.height = 42.0;
-    g_state.furnitures.push_back(sink);
+    NoiThat bonRua;
+    bonRua.ma = g_trangThai.maTiepTheo++;
+    bonRua.loai = NT_BON_RUA;
+    bonRua.tam = Diem2D(580, 564);
+    bonRua.rong = 66.0;
+    bonRua.cao = 42.0;
+    g_trangThai.dsNoiThat.push_back(bonRua);
 
-    Furniture diningTable;
-    diningTable.id = g_state.nextEntityId++;
-    diningTable.type = FURN_ELLIPSE_TABLE;
-    diningTable.center = Point2D(800, 534);
-    diningTable.width = 116.0;
-    diningTable.height = 64.0;
-    g_state.furnitures.push_back(diningTable);
+    NoiThat banAn;
+    banAn.ma = g_trangThai.maTiepTheo++;
+    banAn.loai = NT_BAN_BAU_DUC;
+    banAn.tam = Diem2D(800, 534);
+    banAn.rong = 116.0;
+    banAn.cao = 64.0;
+    g_trangThai.dsNoiThat.push_back(banAn);
 
-    Furniture studyDesk;
-    studyDesk.id = g_state.nextEntityId++;
-    studyDesk.type = FURN_CLOSET;
-    studyDesk.center = Point2D(840, 294);
-    studyDesk.width = 50.0;
-    studyDesk.height = 104.0;
-    g_state.furnitures.push_back(studyDesk);
+    NoiThat banHoc;
+    banHoc.ma = g_trangThai.maTiepTheo++;
+    banHoc.loai = NT_TU;
+    banHoc.tam = Diem2D(840, 294);
+    banHoc.rong = 50.0;
+    banHoc.cao = 104.0;
+    g_trangThai.dsNoiThat.push_back(banHoc);
 
-    // Pastel Flood Fill seeds for all 5 rooms
-    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 260, 200, Colors::ROOM_BLUE));
-    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 260, 440, Colors::ROOM_CREAM));
-    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 530, 440, Colors::ROOM_PINK));
-    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 700, 440, Colors::ROOM_GREEN));
-    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, 660, 200, Colors::ROOM_PURPLE));
+    g_trangThai.dsHatGiongPhong.push_back(HatGiongPhong(g_trangThai.maTiepTheo++, 260, 200, BangMau::PHONG_XANH_DUONG));
+    g_trangThai.dsHatGiongPhong.push_back(HatGiongPhong(g_trangThai.maTiepTheo++, 260, 440, BangMau::PHONG_VANG_KEM));
+    g_trangThai.dsHatGiongPhong.push_back(HatGiongPhong(g_trangThai.maTiepTheo++, 530, 440, BangMau::PHONG_HONG));
+    g_trangThai.dsHatGiongPhong.push_back(HatGiongPhong(g_trangThai.maTiepTheo++, 700, 440, BangMau::PHONG_XANH_LA));
+    g_trangThai.dsHatGiongPhong.push_back(HatGiongPhong(g_trangThai.maTiepTheo++, 660, 200, BangMau::PHONG_TIM));
 
-    g_state.statusMessage = "Future_Apartment loaded! (M: Sample, D: Dimension, C/K: Clip, Z/Y: Undo/Redo)";
+    g_trangThai.thongBaoTrangThai = "Da nap Future_Apartment! (M: Mau, D: Kich thuoc, C/K: Xen, Z/Y: Hoan tac)";
 }
 
 // ============================================================================
-// Cohen-Sutherland Clipped Segment Drawing Helper
+// Ve doan thang co loc xen Cohen-Sutherland
 // ============================================================================
-static void drawSegmentClipped(const Point2D& p1, const Point2D& p2,
-                               int thickness, const Color& color) {
-    if (!g_state.clipWindow.enabled) {
-        drawThickLineBresenham(g_canvas,
-                               toPixel(p1.x), toPixel(p1.y),
-                               toPixel(p2.x), toPixel(p2.y),
-                               thickness, color);
+static void veDoanThangCoXen(const Diem2D& d1, const Diem2D& d2,
+                             int doDay, const MauSac& mau) {
+    if (!g_trangThai.khungXen.dangBat) {
+        veDoanThangDayBresenham(g_bangVe,
+                                sangPixel(d1.x), sangPixel(d1.y),
+                                sangPixel(d2.x), sangPixel(d2.y),
+                                doDay, mau);
         return;
     }
 
-    if (g_showClippedGhost) {
-        drawDashedLineBresenham(g_canvas,
-                                toPixel(p1.x), toPixel(p1.y),
-                                toPixel(p2.x), toPixel(p2.y),
-                                Colors::GRID_MAJOR, 4, 6);
+    if (g_hienNetDutNgoaiXen) {
+        veDoanThangNetDutBresenham(g_bangVe,
+                                   sangPixel(d1.x), sangPixel(d1.y),
+                                   sangPixel(d2.x), sangPixel(d2.y),
+                                   BangMau::LUOI_CHINH, 4, 6);
     }
 
-    Point2D cp1, cp2;
-    if (clipCohenSutherland(p1, p2, g_state.clipWindow, cp1, cp2)) {
-        drawThickLineBresenham(g_canvas,
-                               toPixel(cp1.x), toPixel(cp1.y),
-                               toPixel(cp2.x), toPixel(cp2.y),
-                               thickness, color);
+    Diem2D x1, x2;
+    if (xenCohenSutherland(d1, d2, g_trangThai.khungXen, x1, x2)) {
+        veDoanThangDayBresenham(g_bangVe,
+                                sangPixel(x1.x), sangPixel(x1.y),
+                                sangPixel(x2.x), sangPixel(x2.y),
+                                doDay, mau);
     }
 }
 
 // ============================================================================
-// Entity Rendering Pipeline
+// Duong ong ve cac doi tuong
 // ============================================================================
-static void drawStructuralBoundariesForFill() {
-    for (size_t i = 0; i < g_state.walls.size(); ++i) {
-        const Wall& w = g_state.walls[i];
-        drawThickLineBresenham(g_canvas,
-                               toPixel(w.p1.x), toPixel(w.p1.y),
-                               toPixel(w.p2.x), toPixel(w.p2.y),
-                               w.thickness, w.color);
+static void veKhungBienDeToMau() {
+    for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+        const Tuong& t = g_trangThai.dsTuong[i];
+        veDoanThangDayBresenham(g_bangVe,
+                                sangPixel(t.d1.x), sangPixel(t.d1.y),
+                                sangPixel(t.d2.x), sangPixel(t.d2.y),
+                                t.doDay, t.mau);
     }
-    for (size_t i = 0; i < g_state.windows.size(); ++i) {
-        const WindowOpening& win = g_state.windows[i];
-        drawThickLineBresenham(g_canvas,
-                               toPixel(win.p1.x), toPixel(win.p1.y),
-                               toPixel(win.p2.x), toPixel(win.p2.y),
-                               win.thickness, win.color);
+    for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+        const CuaSo& cs = g_trangThai.dsCuaSo[i];
+        veDoanThangDayBresenham(g_bangVe,
+                                sangPixel(cs.d1.x), sangPixel(cs.d1.y),
+                                sangPixel(cs.d2.x), sangPixel(cs.d2.y),
+                                cs.doDay, cs.mau);
     }
-    for (size_t i = 0; i < g_state.doors.size(); ++i) {
-        const Door& d = g_state.doors[i];
-        // Use thickness 6 to seal wall-door junctions completely for Flood Fill
-        drawThickLineBresenham(g_canvas,
-                               toPixel(d.hinge.x), toPixel(d.hinge.y),
-                               toPixel(d.endPoint.x), toPixel(d.endPoint.y),
-                               6, d.color);
+    for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+        const CuaDi& c = g_trangThai.dsCuaDi[i];
+        veDoanThangDayBresenham(g_bangVe,
+                                sangPixel(c.banLe.x), sangPixel(c.banLe.y),
+                                sangPixel(c.diemCuoi.x), sangPixel(c.diemCuoi.y),
+                                6, c.mau);
     }
 }
 
-static void drawFinalEntities() {
-    for (size_t i = 0; i < g_state.walls.size(); ++i) {
-        const Wall& w = g_state.walls[i];
-        Color col = w.selected ? Colors::SELECT_HL : w.color;
-        drawSegmentClipped(w.p1, w.p2, w.thickness, col);
-        if (w.selected) {
-            Point2D c = getWallCenter(w);
-            g_canvas.drawCrosshair(toPixel(c.x), toPixel(c.y), 5, Colors::CLIP_BORDER);
+static void veTatCaDoiTuong() {
+    for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+        const Tuong& t = g_trangThai.dsTuong[i];
+        MauSac mau = t.dangChon ? BangMau::CHON_NOI_BAT : t.mau;
+        veDoanThangCoXen(t.d1, t.d2, t.doDay, mau);
+        if (t.dangChon) {
+            Diem2D tam = layTamTuong(t);
+            g_bangVe.veDauThap(sangPixel(tam.x), sangPixel(tam.y), 5, BangMau::VIEN_XEN);
         }
     }
 
-    for (size_t i = 0; i < g_state.windows.size(); ++i) {
-        const WindowOpening& win = g_state.windows[i];
-        Color col = win.selected ? Colors::SELECT_HL : win.color;
-        drawSegmentClipped(win.p1, win.p2, win.thickness, col);
+    for (size_t i = 0; i < g_trangThai.dsCuaSo.size(); ++i) {
+        const CuaSo& cs = g_trangThai.dsCuaSo[i];
+        MauSac mau = cs.dangChon ? BangMau::CHON_NOI_BAT : cs.mau;
+        veDoanThangCoXen(cs.d1, cs.d2, cs.doDay, mau);
     }
 
-    for (size_t i = 0; i < g_state.doors.size(); ++i) {
-        const Door& d = g_state.doors[i];
-        Color col = d.selected ? Colors::SELECT_HL : d.color;
+    for (size_t i = 0; i < g_trangThai.dsCuaDi.size(); ++i) {
+        const CuaDi& c = g_trangThai.dsCuaDi[i];
+        MauSac mau = c.dangChon ? BangMau::CHON_NOI_BAT : c.mau;
 
-        drawSegmentClipped(d.hinge, d.endPoint, 4, col);
+        veDoanThangCoXen(c.banLe, c.diemCuoi, 4, mau);
 
-        double rad = d.endAngle * PI / 180.0;
-        Point2D leafEnd(d.hinge.x + d.radius * std::cos(rad),
-                        d.hinge.y + d.radius * std::sin(rad));
-        drawSegmentClipped(d.hinge, leafEnd, 3, col);
+        double rad = c.gocKetThuc * SO_PI / 180.0;
+        Diem2D dauCanh(c.banLe.x + c.banKinh * std::cos(rad),
+                       c.banLe.y + c.banKinh * std::sin(rad));
+        veDoanThangCoXen(c.banLe, dauCanh, 3, mau);
 
-        if (!g_state.clipWindow.enabled || isPointInClipWindow(d.hinge.x, d.hinge.y, g_state.clipWindow)) {
-            drawArcMidpoint(g_canvas, toPixel(d.hinge.x), toPixel(d.hinge.y),
-                            toPixel(d.radius), d.startAngle, d.endAngle, col, false);
+        if (!g_trangThai.khungXen.dangBat || diemNamTrongKhungXen(c.banLe.x, c.banLe.y, g_trangThai.khungXen)) {
+            veCungTronMidpoint(g_bangVe, sangPixel(c.banLe.x), sangPixel(c.banLe.y),
+                               sangPixel(c.banKinh), c.gocBatDau, c.gocKetThuc, mau, false);
         }
     }
 
-    for (size_t i = 0; i < g_state.furnitures.size(); ++i) {
-        const Furniture& f = g_state.furnitures[i];
-        Color col = f.selected ? Colors::SELECT_HL : f.color;
-        int cx = toPixel(f.center.x);
-        int cy = toPixel(f.center.y);
+    for (size_t i = 0; i < g_trangThai.dsNoiThat.size(); ++i) {
+        const NoiThat& nt = g_trangThai.dsNoiThat[i];
+        MauSac mau = nt.dangChon ? BangMau::CHON_NOI_BAT : nt.mau;
+        int cx = sangPixel(nt.tam.x);
+        int cy = sangPixel(nt.tam.y);
 
-        if (f.type == FURN_ROUND_TABLE) {
-            if (!g_state.clipWindow.enabled || isPointInClipWindow(f.center.x, f.center.y, g_state.clipWindow)) {
-                int r = toPixel(f.radius);
-                drawCircleMidpoint(g_canvas, cx, cy, r, col);
+        if (nt.loai == NT_BAN_TRON) {
+            if (!g_trangThai.khungXen.dangBat || diemNamTrongKhungXen(nt.tam.x, nt.tam.y, g_trangThai.khungXen)) {
+                int r = sangPixel(nt.banKinh);
+                veHinhTronMidpoint(g_bangVe, cx, cy, r, mau);
                 if (r > 6) {
-                    drawCircleMidpoint(g_canvas, cx, cy, r - 4, col);
+                    veHinhTronMidpoint(g_bangVe, cx, cy, r - 4, mau);
                 }
             }
-        } else if (f.type == FURN_ELLIPSE_TABLE || f.type == FURN_SINK) {
-            if (!g_state.clipWindow.enabled || isPointInClipWindow(f.center.x, f.center.y, g_state.clipWindow)) {
-                int rx = toPixel(f.width * 0.5);
-                int ry = toPixel(f.height * 0.5);
-                drawEllipseMidpoint(g_canvas, cx, cy, rx, ry, col);
+        } else if (nt.loai == NT_BAN_BAU_DUC || nt.loai == NT_BON_RUA) {
+            if (!g_trangThai.khungXen.dangBat || diemNamTrongKhungXen(nt.tam.x, nt.tam.y, g_trangThai.khungXen)) {
+                int rx = sangPixel(nt.rong * 0.5);
+                int ry = sangPixel(nt.cao * 0.5);
+                veElipMidpoint(g_bangVe, cx, cy, rx, ry, mau);
                 if (rx > 6 && ry > 6) {
-                    drawEllipseMidpoint(g_canvas, cx, cy, rx - 5, ry - 5, col);
+                    veElipMidpoint(g_bangVe, cx, cy, rx - 5, ry - 5, mau);
                 }
             }
         } else {
-            double hw = f.width * 0.5;
-            double hh = f.height * 0.5;
-            Matrix3x3 rot = makeRotationAround(f.angleDeg, f.center);
-            Point2D c0 = applyMatrix(rot, Point2D(f.center.x - hw, f.center.y - hh));
-            Point2D c1 = applyMatrix(rot, Point2D(f.center.x + hw, f.center.y - hh));
-            Point2D c2 = applyMatrix(rot, Point2D(f.center.x + hw, f.center.y + hh));
-            Point2D c3 = applyMatrix(rot, Point2D(f.center.x - hw, f.center.y + hh));
+            double nuaRong = nt.rong * 0.5;
+            double nuaCao  = nt.cao * 0.5;
+            MaTran3x3 maTranQuay = taoMaTranQuayQuanhTam(nt.gocDo, nt.tam);
+            Diem2D g0 = apDungMaTran(maTranQuay, Diem2D(nt.tam.x - nuaRong, nt.tam.y - nuaCao));
+            Diem2D g1 = apDungMaTran(maTranQuay, Diem2D(nt.tam.x + nuaRong, nt.tam.y - nuaCao));
+            Diem2D g2 = apDungMaTran(maTranQuay, Diem2D(nt.tam.x + nuaRong, nt.tam.y + nuaCao));
+            Diem2D g3 = apDungMaTran(maTranQuay, Diem2D(nt.tam.x - nuaRong, nt.tam.y + nuaCao));
 
-            drawSegmentClipped(c0, c1, 2, col);
-            drawSegmentClipped(c1, c2, 2, col);
-            drawSegmentClipped(c2, c3, 2, col);
-            drawSegmentClipped(c3, c0, 2, col);
-            drawSegmentClipped(c0, c2, 1, col);
-            drawSegmentClipped(c1, c3, 1, col);
+            veDoanThangCoXen(g0, g1, 2, mau);
+            veDoanThangCoXen(g1, g2, 2, mau);
+            veDoanThangCoXen(g2, g3, 2, mau);
+            veDoanThangCoXen(g3, g0, 2, mau);
+            veDoanThangCoXen(g0, g2, 1, mau);
+            veDoanThangCoXen(g1, g3, 1, mau);
         }
 
-        if (f.selected) {
-            g_canvas.drawCrosshair(cx, cy, 5, Colors::CLIP_BORDER);
+        if (nt.dangChon) {
+            g_bangVe.veDauThap(cx, cy, 5, BangMau::VIEN_XEN);
         }
     }
 }
 
-static void drawLivePreviews() {
-    if (!g_state.cursorInCanvas) return;
+static void veXemTruoc() {
+    if (!g_trangThai.chuotTrongBangVe) return;
 
-    int curX = toPixel(g_state.cursorSnappedPos.x);
-    int curY = toPixel(g_state.cursorSnappedPos.y);
+    int hienTaiX = sangPixel(g_trangThai.viTriChuotBatLuoi.x);
+    int hienTaiY = sangPixel(g_trangThai.viTriChuotBatLuoi.y);
 
-    if (g_state.activeTool == TOOL_WALL) {
-        if (g_state.isDragging) {
-            drawDashedLineBresenham(g_canvas,
-                                    toPixel(g_state.dragStartPos.x), toPixel(g_state.dragStartPos.y),
-                                    curX, curY, Colors::WINDOW_BLUE, 8, 5);
-        } else if (g_wallPendingStart) {
-            drawDashedLineBresenham(g_canvas,
-                                    toPixel(g_wallStartPt.x), toPixel(g_wallStartPt.y),
-                                    curX, curY, Colors::WINDOW_BLUE, 8, 5);
+    if (g_trangThai.congCuHienTai == CC_TUONG) {
+        if (g_trangThai.dangKeo) {
+            veDoanThangNetDutBresenham(g_bangVe,
+                                       sangPixel(g_trangThai.diemBatDauKeo.x), sangPixel(g_trangThai.diemBatDauKeo.y),
+                                       hienTaiX, hienTaiY, BangMau::CUA_SO_XANH, 8, 5);
+        } else if (g_dangChoDiemCuoiTuong) {
+            veDoanThangNetDutBresenham(g_bangVe,
+                                       sangPixel(g_diemDauTuong.x), sangPixel(g_diemDauTuong.y),
+                                       hienTaiX, hienTaiY, BangMau::CUA_SO_XANH, 8, 5);
         }
-    } else if ((g_state.activeTool == TOOL_ROOM || g_state.activeTool == TOOL_CLIP_EDIT) && g_state.isDragging) {
-        int x1 = toPixel(g_state.dragStartPos.x);
-        int y1 = toPixel(g_state.dragStartPos.y);
-        Color col = (g_state.activeTool == TOOL_CLIP_EDIT) ? Colors::CLIP_BORDER : Colors::WINDOW_BLUE;
-        drawDashedLineBresenham(g_canvas, x1, y1, curX, y1, col, 8, 5);
-        drawDashedLineBresenham(g_canvas, curX, y1, curX, curY, col, 8, 5);
-        drawDashedLineBresenham(g_canvas, curX, curY, x1, curY, col, 8, 5);
-        drawDashedLineBresenham(g_canvas, x1, curY, x1, y1, col, 8, 5);
+    } else if ((g_trangThai.congCuHienTai == CC_PHONG || g_trangThai.congCuHienTai == CC_VE_KHUNG_XEN) && g_trangThai.dangKeo) {
+        int x1 = sangPixel(g_trangThai.diemBatDauKeo.x);
+        int y1 = sangPixel(g_trangThai.diemBatDauKeo.y);
+        MauSac mau = (g_trangThai.congCuHienTai == CC_VE_KHUNG_XEN) ? BangMau::VIEN_XEN : BangMau::CUA_SO_XANH;
+        veDoanThangNetDutBresenham(g_bangVe, x1, y1, hienTaiX, y1, mau, 8, 5);
+        veDoanThangNetDutBresenham(g_bangVe, hienTaiX, y1, hienTaiX, hienTaiY, mau, 8, 5);
+        veDoanThangNetDutBresenham(g_bangVe, hienTaiX, hienTaiY, x1, hienTaiY, mau, 8, 5);
+        veDoanThangNetDutBresenham(g_bangVe, x1, hienTaiY, x1, y1, mau, 8, 5);
     }
 }
 
-// ============================================================================
-// Dimension Overlay (TV3 - Day 5)
-// ============================================================================
-static void renderDimensions() {
-    if (!g_state.showDimensions) return;
+static void hienThiKichThuoc() {
+    if (!g_trangThai.hienKichThuoc) return;
 
-    const Color pillBg(255, 255, 255);
-    const Color pillBorder(148, 163, 184);
+    const MauSac nenNhan(255, 255, 255);
+    const MauSac vienNhan(148, 163, 184);
 
-    for (size_t i = 0; i < g_state.walls.size(); ++i) {
-        const Wall& w = g_state.walls[i];
-        Point2D p1 = w.p1;
-        Point2D p2 = w.p2;
+    for (size_t i = 0; i < g_trangThai.dsTuong.size(); ++i) {
+        const Tuong& t = g_trangThai.dsTuong[i];
+        Diem2D d1 = t.d1;
+        Diem2D d2 = t.d2;
 
-        if (g_state.clipWindow.enabled) {
-            if (!clipCohenSutherland(w.p1, w.p2, g_state.clipWindow, p1, p2)) {
+        if (g_trangThai.khungXen.dangBat) {
+            if (!xenCohenSutherland(t.d1, t.d2, g_trangThai.khungXen, d1, d2)) {
                 continue;
             }
         }
 
-        double lenPx = pointDist(p1, p2);
-        if (lenPx < 15.0) continue;
+        double daiPx = khoangCachDiem(d1, d2);
+        if (daiPx < 15.0) continue;
 
-        double lenMeters = lenPx / PIXELS_PER_METER;
-        char buf[24];
-        std::snprintf(buf, sizeof(buf), "%.1fm", lenMeters);
+        double daiMet = daiPx / PIXEL_MOI_MET;
+        char chuSoDo[24];
+        std::snprintf(chuSoDo, sizeof(chuSoDo), "%.1fm", daiMet);
 
-        double mx = (p1.x + p2.x) * 0.5;
-        double my = (p1.y + p2.y) * 0.5;
-        double ux = (p2.x - p1.x) / lenPx;
-        double uy = (p2.y - p1.y) / lenPx;
+        double giuaX = (d1.x + d2.x) * 0.5;
+        double giuaY = (d1.y + d2.y) * 0.5;
+        double ux = (d2.x - d1.x) / daiPx;
+        double uy = (d2.y - d1.y) / daiPx;
 
-        // Offset slightly along perpendicular normal so text doesn't collide with wall
-        double nx = -uy;
-        double ny =  ux;
-        int tx = toPixel(mx + nx * 16.0) - 14;
-        int ty = toPixel(my + ny * 16.0) - 5;
+        double phapX = -uy;
+        double phapY =  ux;
+        int tx = sangPixel(giuaX + phapX * 16.0) - 14;
+        int ty = sangPixel(giuaY + phapY * 16.0) - 5;
 
-        Rect pill(tx - 3, ty - 3, 38, 16);
-        drawRectFilledGL(pill, pillBg);
-        drawRectBorderGL(pill, pillBorder, 1.0f);
-        drawText(static_cast<float>(tx), static_cast<float>(ty + 1),
-                 buf, Colors::WINDOW_BLUE, GLUT_BITMAP_HELVETICA_10);
+        HinhChuNhat khungNhan(tx - 3, ty - 3, 38, 16);
+        veHCNToMauGL(khungNhan, nenNhan);
+        veVienHCNGL(khungNhan, vienNhan, 1.0f);
+        veChu(static_cast<float>(tx), static_cast<float>(ty + 1),
+              chuSoDo, BangMau::CUA_SO_XANH, GLUT_BITMAP_HELVETICA_10);
     }
 }
 
 // ============================================================================
-// GLUT Callbacks
+// Cac ham callback GLUT
 // ============================================================================
-
-static void display() {
+static void xuLyHienThi() {
     glClear(GL_COLOR_BUFFER_BIT);
 
-    // Layer 1: Clear PixelBuffer
-    g_canvas.clearCanvas(Colors::CANVAS_BG);
+    // Lop 1: Xoa bo dem diem anh
+    g_bangVe.xoaNen(BangMau::NEN_BANG_VE);
 
-    // Layer 2 & 3: Seal structural boundaries and run non-recursive Flood Fill
-    drawStructuralBoundariesForFill();
-    for (size_t i = 0; i < g_state.roomSeeds.size(); ++i) {
-        const RoomSeed& seed = g_state.roomSeeds[i];
-        floodFillQueue(g_canvas, seed.x, seed.y, seed.fillColor);
+    // Lop 2 & 3: Ve khung bien kin & To mau loang khong de quy
+    veKhungBienDeToMau();
+    for (size_t i = 0; i < g_trangThai.dsHatGiongPhong.size(); ++i) {
+        const HatGiongPhong& hat = g_trangThai.dsHatGiongPhong[i];
+        toMauLoangHangDoi(g_bangVe, hat.x, hat.y, hat.mauTo);
     }
 
-    // If Clipping Window is active, mask room fills outside the clip region cleanly
-    if (g_state.clipWindow.enabled) {
-        Rect clipRect(
-            g_state.clipWindow.xmin,
-            g_state.clipWindow.ymin,
-            g_state.clipWindow.xmax - g_state.clipWindow.xmin,
-            g_state.clipWindow.ymax - g_state.clipWindow.ymin
+    if (g_trangThai.khungXen.dangBat) {
+        HinhChuNhat vungXen(
+            g_trangThai.khungXen.xMin,
+            g_trangThai.khungXen.yMin,
+            g_trangThai.khungXen.xMax - g_trangThai.khungXen.xMin,
+            g_trangThai.khungXen.yMax - g_trangThai.khungXen.yMin
         );
-        g_canvas.maskOutsideRect(clipRect, Colors::CANVAS_BG);
+        g_bangVe.cheNgoaiHinhChuNhat(vungXen, BangMau::NEN_BANG_VE);
     }
 
-    // Layer 4: Grid on unfilled background
-    if (g_state.showGrid) {
-        g_canvas.drawGrid(g_state.gridSize, Colors::GRID_MINOR, Colors::GRID_MAJOR, true, Colors::CANVAS_BG);
+    // Lop 4: Ve luoi tren phan nen chua to
+    if (g_trangThai.hienLuoi) {
+        g_bangVe.veLuoi(g_trangThai.buocLuoi, BangMau::LUOI_PHU, BangMau::LUOI_CHINH, true, BangMau::NEN_BANG_VE);
     }
 
-    // Layer 5: Render crisp walls, windows, doors & furniture (with Cohen-Sutherland if Clip ON)
-    drawFinalEntities();
+    // Lop 5: Ve lai tuong, cua, noi that (co xen Cohen-Sutherland neu bat)
+    veTatCaDoiTuong();
 
-    // Layer 6: Previews & snap crosshair
-    drawLivePreviews();
-    if (g_state.cursorInCanvas) {
-        g_canvas.drawCrosshair(toPixel(g_state.cursorSnappedPos.x),
-                               toPixel(g_state.cursorSnappedPos.y),
-                               6, Colors::SELECT_HL);
+    // Lop 6: Xem truoc & dau thap bat luoi
+    veXemTruoc();
+    if (g_trangThai.chuotTrongBangVe) {
+        g_bangVe.veDauThap(sangPixel(g_trangThai.viTriChuotBatLuoi.x),
+                           sangPixel(g_trangThai.viTriChuotBatLuoi.y),
+                           6, BangMau::CHON_NOI_BAT);
     }
 
-    // Flush PixelBuffer
-    g_canvas.render();
+    g_bangVe.hienThi();
 
-    // Layer 7: Room Labels & Dimensions
-    for (size_t i = 0; i < g_state.roomLabels.size(); ++i) {
-        const RoomLabel& lbl = g_state.roomLabels[i];
-        if (!g_state.clipWindow.enabled || isPointInClipWindow(lbl.pos.x, lbl.pos.y, g_state.clipWindow)) {
-            drawText(static_cast<float>(lbl.pos.x - 28.0),
-                     static_cast<float>(lbl.pos.y - 4.0),
-                     lbl.text, Colors::BLACK, GLUT_BITMAP_HELVETICA_12);
+    // Lop 7: Nhan phong & Kich thuoc
+    for (size_t i = 0; i < g_trangThai.dsNhanPhong.size(); ++i) {
+        const NhanPhong& nhan = g_trangThai.dsNhanPhong[i];
+        if (!g_trangThai.khungXen.dangBat || diemNamTrongKhungXen(nhan.viTri.x, nhan.viTri.y, g_trangThai.khungXen)) {
+            veChu(static_cast<float>(nhan.viTri.x - 28.0),
+                  static_cast<float>(nhan.viTri.y - 4.0),
+                  nhan.noiDung, BangMau::DEN, GLUT_BITMAP_HELVETICA_12);
         }
     }
-    renderDimensions();
+    hienThiKichThuoc();
 
-    // Clipping Window border & interactive corner handles
-    if (g_state.clipWindow.enabled) {
-        Rect clipRect(
-            g_state.clipWindow.xmin,
-            g_state.clipWindow.ymin,
-            g_state.clipWindow.xmax - g_state.clipWindow.xmin,
-            g_state.clipWindow.ymax - g_state.clipWindow.ymin
+    if (g_trangThai.khungXen.dangBat) {
+        HinhChuNhat vungXen(
+            g_trangThai.khungXen.xMin,
+            g_trangThai.khungXen.yMin,
+            g_trangThai.khungXen.xMax - g_trangThai.khungXen.xMin,
+            g_trangThai.khungXen.yMax - g_trangThai.khungXen.yMin
         );
-        drawRectBorderGL(clipRect, Colors::CLIP_BORDER, 2.0f);
+        veVienHCNGL(vungXen, BangMau::VIEN_XEN, 2.0f);
 
-        // 4 draggable corner handles
-        const int hs = 10;
-        const int hx[4] = { g_state.clipWindow.xmin, g_state.clipWindow.xmax, g_state.clipWindow.xmax, g_state.clipWindow.xmin };
-        const int hy[4] = { g_state.clipWindow.ymin, g_state.clipWindow.ymin, g_state.clipWindow.ymax, g_state.clipWindow.ymax };
+        const int coGoc = 10;
+        const int gx[4] = { g_trangThai.khungXen.xMin, g_trangThai.khungXen.xMax, g_trangThai.khungXen.xMax, g_trangThai.khungXen.xMin };
+        const int gy[4] = { g_trangThai.khungXen.yMin, g_trangThai.khungXen.yMin, g_trangThai.khungXen.yMax, g_trangThai.khungXen.yMax };
         for (int i = 0; i < 4; ++i) {
-            drawRectFilledGL(Rect(hx[i] - hs / 2, hy[i] - hs / 2, hs, hs), Colors::CLIP_BORDER);
+            veHCNToMauGL(HinhChuNhat(gx[i] - coGoc / 2, gy[i] - coGoc / 2, coGoc, coGoc), BangMau::VIEN_XEN);
         }
 
-        drawText(static_cast<float>(clipRect.x + 8),
-                 static_cast<float>(clipRect.y + clipRect.h - 16),
-                 "Clipping Window (Drag corners | K: Redraw | H: Ghost)",
-                 Colors::CLIP_BORDER,
-                 GLUT_BITMAP_HELVETICA_12);
+        veChu(static_cast<float>(vungXen.x + 8),
+              static_cast<float>(vungXen.y + vungXen.cao - 16),
+              "Clipping Window (Drag corners | K: Redraw | H: Ghost)",
+              BangMau::VIEN_XEN,
+              GLUT_BITMAP_HELVETICA_12);
     }
 
-    // Layer 8: Topbar, Bottom Toolbar & Palette UI
-    g_ui.render(g_state, g_winWidth, g_winHeight);
+    // Lop 8: Giao dien thanh cong cu & bang kiem thu
+    g_giaoDien.hienThi(g_trangThai, g_rongCuaSo, g_caoCuaSo);
 
     glutSwapBuffers();
 }
 
-static void reshape(int w, int h) {
-    if (w < 1) w = 1;
-    if (h < 1) h = 1;
+static void xuLyDoiKichThuoc(int rong, int cao) {
+    if (rong < 1) rong = 1;
+    if (cao < 1) cao = 1;
 
-    g_winWidth  = w;
-    g_winHeight = h;
+    g_rongCuaSo = rong;
+    g_caoCuaSo  = cao;
 
-    glViewport(0, 0, w, h);
+    glViewport(0, 0, rong, cao);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluOrtho2D(0.0, static_cast<double>(w), 0.0, static_cast<double>(h));
+    gluOrtho2D(0.0, static_cast<double>(rong), 0.0, static_cast<double>(cao));
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    g_canvas.resize(w, h);
-    g_ui.layout(w, h);
+    g_bangVe.doiKichThuoc(rong, cao);
+    g_giaoDien.boTri(rong, cao);
     glutPostRedisplay();
 }
 
-static void handleFillClick(int cx, int cy) {
-    g_canvas.clearCanvas(Colors::CANVAS_BG);
-    drawStructuralBoundariesForFill();
-    for (size_t i = 0; i < g_state.roomSeeds.size(); ++i) {
-        floodFillQueue(g_canvas, g_state.roomSeeds[i].x, g_state.roomSeeds[i].y, g_state.roomSeeds[i].fillColor);
+static void xuLyClickToMau(int cx, int cy) {
+    g_bangVe.xoaNen(BangMau::NEN_BANG_VE);
+    veKhungBienDeToMau();
+    for (size_t i = 0; i < g_trangThai.dsHatGiongPhong.size(); ++i) {
+        toMauLoangHangDoi(g_bangVe, g_trangThai.dsHatGiongPhong[i].x, g_trangThai.dsHatGiongPhong[i].y, g_trangThai.dsHatGiongPhong[i].mauTo);
     }
 
-    FillResult res = floodFillQueue(g_canvas, cx, cy, g_state.activeFillColor);
-    if (res.pixelsFilled == 0) {
-        g_state.statusMessage = "Fill skipped (clicked on wall or same color)";
+    KetQuaToMau kq = toMauLoangHangDoi(g_bangVe, cx, cy, g_trangThai.mauToHienTai);
+    if (kq.soDiemAnhDaTo == 0) {
+        g_trangThai.thongBaoTrangThai = "Bo qua to mau (click trung tuong hoac cung mau)";
         return;
     }
-    if (res.hitCanvasEdge) {
-        g_state.statusMessage = "Warning: Open boundary! Close room walls before filling.";
+    if (kq.chamBienBangVe) {
+        g_trangThai.thongBaoTrangThai = "Canh bao: Bien ho! Hay dong kin tuong truoc khi to mau.";
         return;
     }
 
-    g_history.pushSnapshot(g_state);
-    g_state.roomSeeds.push_back(RoomSeed(g_state.nextEntityId++, cx, cy, g_state.activeFillColor));
-    char buf[96];
-    std::snprintf(buf, sizeof(buf), "Filled room (%d pixels) with Flood Fill BFS", res.pixelsFilled);
-    g_state.statusMessage = buf;
+    g_lichSu.luuBanSao(g_trangThai);
+    g_trangThai.dsHatGiongPhong.push_back(HatGiongPhong(g_trangThai.maTiepTheo++, cx, cy, g_trangThai.mauToHienTai));
+    char boDem[96];
+    std::snprintf(boDem, sizeof(boDem), "Da to mau phong (%d diem anh) bang Flood Fill BFS", kq.soDiemAnhDaTo);
+    g_trangThai.thongBaoTrangThai = boDem;
 }
 
-static void performUndo() {
-    if (g_history.undo(g_state)) {
-        g_state.statusMessage = "Undo completed";
+static void thucHienHoanTac() {
+    if (g_lichSu.hoanTac(g_trangThai)) {
+        g_trangThai.thongBaoTrangThai = "Da hoan tac (Undo)";
     } else {
-        g_state.statusMessage = "Nothing to Undo";
+        g_trangThai.thongBaoTrangThai = "Khong co buoc de hoan tac";
     }
 }
 
-static void performRedo() {
-    if (g_history.redo(g_state)) {
-        g_state.statusMessage = "Redo completed";
+static void thucHienLamLai() {
+    if (g_lichSu.lamLai(g_trangThai)) {
+        g_trangThai.thongBaoTrangThai = "Da lam lai (Redo)";
     } else {
-        g_state.statusMessage = "Nothing to Redo";
+        g_trangThai.thongBaoTrangThai = "Khong co buoc de lam lai";
     }
 }
 
-static void performSave() {
-    if (saveFloorPlan(DEFAULT_SAVE_FILE, g_state)) {
-        g_state.statusMessage = std::string("Saved floorplan to ") + DEFAULT_SAVE_FILE;
+static void thucHienLuu() {
+    if (luuMatBang(TEP_LUU_MAC_DINH, g_trangThai)) {
+        g_trangThai.thongBaoTrangThai = std::string("Da luu mat bang vao ") + TEP_LUU_MAC_DINH;
     } else {
-        g_state.statusMessage = std::string("Failed to save ") + DEFAULT_SAVE_FILE;
+        g_trangThai.thongBaoTrangThai = std::string("Luu that bai: ") + TEP_LUU_MAC_DINH;
     }
 }
 
-static void performLoad() {
-    AppState temp = g_state;
-    if (loadFloorPlan(DEFAULT_SAVE_FILE, temp)) {
-        g_history.pushSnapshot(g_state);
-        g_state.walls          = temp.walls;
-        g_state.doors          = temp.doors;
-        g_state.windows        = temp.windows;
-        g_state.furnitures     = temp.furnitures;
-        g_state.roomSeeds      = temp.roomSeeds;
-        g_state.roomLabels     = temp.roomLabels;
-        g_state.nextEntityId   = temp.nextEntityId;
-        g_state.nextRoomNumber = temp.nextRoomNumber;
-        clearSelection();
-        g_state.statusMessage  = std::string("Loaded floorplan from ") + DEFAULT_SAVE_FILE;
+static void thucHienTai() {
+    TrangThaiUngDung tam = g_trangThai;
+    if (taiMatBang(TEP_LUU_MAC_DINH, tam)) {
+        g_lichSu.luuBanSao(g_trangThai);
+        g_trangThai.dsTuong         = tam.dsTuong;
+        g_trangThai.dsCuaDi         = tam.dsCuaDi;
+        g_trangThai.dsCuaSo         = tam.dsCuaSo;
+        g_trangThai.dsNoiThat       = tam.dsNoiThat;
+        g_trangThai.dsHatGiongPhong = tam.dsHatGiongPhong;
+        g_trangThai.dsNhanPhong     = tam.dsNhanPhong;
+        g_trangThai.maTiepTheo      = tam.maTiepTheo;
+        g_trangThai.soPhongTiepTheo = tam.soPhongTiepTheo;
+        boChonTatCa();
+        g_trangThai.thongBaoTrangThai = std::string("Da tai mat bang tu ") + TEP_LUU_MAC_DINH;
     } else {
-        g_state.statusMessage = std::string("File not found: ") + DEFAULT_SAVE_FILE + " (Save first!)";
+        g_trangThai.thongBaoTrangThai = std::string("Khong tim thay tep: ") + TEP_LUU_MAC_DINH;
     }
 }
 
-static void performReset() {
-    g_history.pushSnapshot(g_state);
-    g_state.walls.clear();
-    g_state.doors.clear();
-    g_state.windows.clear();
-    g_state.furnitures.clear();
-    g_state.roomSeeds.clear();
-    g_state.roomLabels.clear();
-    clearSelection();
-    g_state.nextRoomNumber = 1;
-    g_state.statusMessage = "Canvas Reset (Press Z / Undo to restore)";
+static void thucHienDatLai() {
+    g_lichSu.luuBanSao(g_trangThai);
+    g_trangThai.dsTuong.clear();
+    g_trangThai.dsCuaDi.clear();
+    g_trangThai.dsCuaSo.clear();
+    g_trangThai.dsNoiThat.clear();
+    g_trangThai.dsHatGiongPhong.clear();
+    g_trangThai.dsNhanPhong.clear();
+    boChonTatCa();
+    g_trangThai.soPhongTiepTheo = 1;
+    g_trangThai.thongBaoTrangThai = "Da xoa trang bang ve (Bam Z / Undo de khoi phuc)";
 }
 
-static void mouse(int button, int state, int x, int y) {
-    Point2D canvasPt = screenToCanvas(x, y);
-    int cx = toPixel(canvasPt.x);
-    int cy = toPixel(canvasPt.y);
+static void xuLyChuot(int nutChuot, int trangThaiNut, int x, int y) {
+    Diem2D diemBangVe = manHinhSangBangVe(x, y);
+    int cx = sangPixel(diemBangVe.x);
+    int cy = sangPixel(diemBangVe.y);
 
-    g_state.cursorCanvasPos  = canvasPt;
-    g_state.cursorSnappedPos = applySnapIfEnabled(canvasPt);
-    g_state.cursorInCanvas   = g_canvas.isInsideCanvasRegion(cx, cy);
+    g_trangThai.viTriChuotBangVe  = diemBangVe;
+    g_trangThai.viTriChuotBatLuoi = apDungBatLuoiNeuBat(diemBangVe);
+    g_trangThai.chuotTrongBangVe  = g_bangVe.namTrongVungVe(cx, cy) && !g_giaoDien.diemNamTrongGiaoDien(cx, cy, g_caoCuaSo);
 
-    if (button == GLUT_RIGHT_BUTTON && state == GLUT_DOWN) {
-        if (g_wallPendingStart) {
-            g_wallPendingStart = false;
-            g_state.statusMessage = "Cancelled wall placement";
-        } else if (g_state.activeTool == TOOL_CLOSET) {
-            if (g_state.activeFurnitureType == FURN_CLOSET) {
-                g_state.activeFurnitureType = FURN_ROUND_TABLE;
-                g_state.statusMessage = "Furniture: Round Table (Midpoint Circle)";
-            } else if (g_state.activeFurnitureType == FURN_ROUND_TABLE) {
-                g_state.activeFurnitureType = FURN_ELLIPSE_TABLE;
-                g_state.statusMessage = "Furniture: Oval Table (Midpoint Ellipse)";
+    if (nutChuot == GLUT_RIGHT_BUTTON && trangThaiNut == GLUT_DOWN) {
+        if (g_dangChoDiemCuoiTuong) {
+            g_dangChoDiemCuoiTuong = false;
+            g_trangThai.thongBaoTrangThai = "Da huy ve tuong";
+        } else if (g_trangThai.congCuHienTai == CC_TU) {
+            if (g_trangThai.loaiNoiThatHienTai == NT_TU) {
+                g_trangThai.loaiNoiThatHienTai = NT_BAN_TRON;
+                g_trangThai.thongBaoTrangThai = "Noi that: Ban tron (Midpoint Circle)";
+            } else if (g_trangThai.loaiNoiThatHienTai == NT_BAN_TRON) {
+                g_trangThai.loaiNoiThatHienTai = NT_BAN_BAU_DUC;
+                g_trangThai.thongBaoTrangThai = "Noi that: Ban bau duc (Midpoint Ellipse)";
             } else {
-                g_state.activeFurnitureType = FURN_CLOSET;
-                g_state.statusMessage = "Furniture: Closet (Bresenham Rect)";
+                g_trangThai.loaiNoiThatHienTai = NT_TU;
+                g_trangThai.thongBaoTrangThai = "Noi that: Tu chu nhat (Bresenham)";
             }
-        } else if (g_state.activeTool == TOOL_SELECT) {
-            clearSelection();
-            g_state.statusMessage = "Selection cleared";
+        } else if (g_trangThai.congCuHienTai == CC_CHON) {
+            boChonTatCa();
+            g_trangThai.thongBaoTrangThai = "Da bo chon";
         }
         glutPostRedisplay();
         return;
     }
 
-    if (button == GLUT_LEFT_BUTTON) {
-        if (state == GLUT_DOWN) {
-            UIButtonId clickedId = BTN_NONE;
-            if (g_ui.handleClick(cx, cy, g_state, clickedId)) {
-                g_wallPendingStart = false;
-                g_state.isDragging = false;
-                g_draggingSelected = false;
-                g_clipHandleDrag   = -1;
+    if (nutChuot == GLUT_LEFT_BUTTON) {
+        if (trangThaiNut == GLUT_DOWN) {
+            MaNutBam nutDuocClick = NUT_KHONG;
+            if (g_giaoDien.xuLyClick(cx, cy, g_trangThai, nutDuocClick)) {
+                g_dangChoDiemCuoiTuong = false;
+                g_trangThai.dangKeo    = false;
+                g_dangKeoDoiTuong      = false;
+                g_gocKhungXenDangKeo   = -1;
 
-                if (clickedId == BTN_UNDO) {
-                    performUndo();
-                } else if (clickedId == BTN_REDO) {
-                    performRedo();
-                } else if (clickedId == BTN_SAVE) {
-                    performSave();
-                } else if (clickedId == BTN_LOAD) {
-                    performLoad();
-                } else if (clickedId == BTN_RESET) {
-                    performReset();
-                } else if (clickedId == BTN_TEST_TRANSFORM) {
-                    TestReport rep = runTransformTestSuite();
-                    g_ui.setTestReport(rep);
-                    char buf[96];
-                    std::snprintf(buf, sizeof(buf), "test_transform: %d/%d PASSED", rep.passedCount, rep.totalCount);
-                    g_state.statusMessage = buf;
-                } else if (clickedId == BTN_TEST_CLIP_IO) {
-                    TestReport rep = runClipIOTestSuite();
-                    g_ui.setTestReport(rep);
-                    char buf[96];
-                    std::snprintf(buf, sizeof(buf), "test_clip_io: %d/%d PASSED", rep.passedCount, rep.totalCount);
-                    g_state.statusMessage = buf;
-                } else if (clickedId == BTN_TEST_QA_ALL) {
-                    TestReport rep = runQAAllTestSuite();
-                    g_ui.setTestReport(rep);
-                    char buf[96];
-                    std::snprintf(buf, sizeof(buf), "test_qa_all: %d/%d PASSED", rep.passedCount, rep.totalCount);
-                    g_state.statusMessage = buf;
-                } else if (clickedId == BTN_TEST_RUN_ALL) {
-                    TestReport rep = runAllTestSuites();
-                    g_ui.setTestReport(rep);
-                    char buf[96];
-                    std::snprintf(buf, sizeof(buf), "All Tests: %d/%d PASSED", rep.passedCount, rep.totalCount);
-                    g_state.statusMessage = buf;
+                if (nutDuocClick == NUT_HOAN_TAC) {
+                    thucHienHoanTac();
+                } else if (nutDuocClick == NUT_LAM_LAI) {
+                    thucHienLamLai();
+                } else if (nutDuocClick == NUT_LUU) {
+                    thucHienLuu();
+                } else if (nutDuocClick == NUT_TAI) {
+                    thucHienTai();
+                } else if (nutDuocClick == NUT_DAT_LAI) {
+                    thucHienDatLai();
+                } else if (nutDuocClick == NUT_KT_BIEN_DOI) {
+                    BaoCaoKiemThu bc = chayKiemThuBienDoi();
+                    g_giaoDien.datBaoCaoKiemThu(bc);
+                    char boDem[96];
+                    std::snprintf(boDem, sizeof(boDem), "test_transform: %d/%d DAT", bc.soDat, bc.tongSo);
+                    g_trangThai.thongBaoTrangThai = boDem;
+                } else if (nutDuocClick == NUT_KT_XEN_TEP) {
+                    BaoCaoKiemThu bc = chayKiemThuXenVaTep();
+                    g_giaoDien.datBaoCaoKiemThu(bc);
+                    char boDem[96];
+                    std::snprintf(boDem, sizeof(boDem), "test_clip_io: %d/%d DAT", bc.soDat, bc.tongSo);
+                    g_trangThai.thongBaoTrangThai = boDem;
+                } else if (nutDuocClick == NUT_KT_TONG_HOP) {
+                    BaoCaoKiemThu bc = chayKiemThuTongHopQA();
+                    g_giaoDien.datBaoCaoKiemThu(bc);
+                    char boDem[96];
+                    std::snprintf(boDem, sizeof(boDem), "test_qa_all: %d/%d DAT", bc.soDat, bc.tongSo);
+                    g_trangThai.thongBaoTrangThai = boDem;
+                } else if (nutDuocClick == NUT_KT_TAT_CA) {
+                    BaoCaoKiemThu bc = chayTatCaBoKiemThu();
+                    g_giaoDien.datBaoCaoKiemThu(bc);
+                    char boDem[96];
+                    std::snprintf(boDem, sizeof(boDem), "Tat ca kiem thu: %d/%d DAT", bc.soDat, bc.tongSo);
+                    g_trangThai.thongBaoTrangThai = boDem;
                 }
 
-                if (g_state.activeTool != TOOL_SELECT) {
-                    clearSelection();
+                if (g_trangThai.congCuHienTai != CC_CHON) {
+                    boChonTatCa();
                 }
                 glutPostRedisplay();
                 return;
             }
 
-            if (!g_state.cursorInCanvas) return;
+            if (!g_trangThai.chuotTrongBangVe) return;
 
-            // Priority check: dragging one of the 4 Clipping Window corner handles
-            int handle = hitTestClipHandle(canvasPt);
-            if (handle >= 0) {
-                g_clipHandleDrag = handle;
-                g_state.statusMessage = "Resizing Clipping Window...";
+            int gocXen = kiemTraGocKhungXen(diemBangVe);
+            if (gocXen >= 0) {
+                g_gocKhungXenDangKeo = gocXen;
+                g_trangThai.thongBaoTrangThai = "Dang thay doi kich thuoc khung xen...";
                 glutPostRedisplay();
                 return;
             }
 
-            switch (g_state.activeTool) {
-                case TOOL_CLIP_EDIT:
-                    g_state.isDragging = true;
-                    g_state.dragStartPos = g_state.cursorSnappedPos;
+            switch (g_trangThai.congCuHienTai) {
+                case CC_VE_KHUNG_XEN:
+                    g_trangThai.dangKeo = true;
+                    g_trangThai.diemBatDauKeo = g_trangThai.viTriChuotBatLuoi;
                     break;
 
-                case TOOL_SELECT:
-                    if (selectObjectAt(canvasPt)) {
-                        g_history.pushSnapshot(g_state);
-                        g_draggingSelected = true;
-                        g_lastDragPos = g_state.cursorSnappedPos;
+                case CC_CHON:
+                    if (chonDoiTuongTai(diemBangVe)) {
+                        g_lichSu.luuBanSao(g_trangThai);
+                        g_dangKeoDoiTuong = true;
+                        g_viTriKeoTruoc = g_trangThai.viTriChuotBatLuoi;
                     }
                     break;
 
-                case TOOL_WALL:
-                    if (g_wallPendingStart) {
-                        if (pointDist(g_wallStartPt, g_state.cursorSnappedPos) >= 4.0) {
-                            g_history.pushSnapshot(g_state);
-                            g_state.walls.push_back(Wall(g_state.nextEntityId++,
-                                                         g_wallStartPt,
-                                                         g_state.cursorSnappedPos, 6));
-                            g_state.statusMessage = "Added Wall (Bresenham)";
+                case CC_TUONG:
+                    if (g_dangChoDiemCuoiTuong) {
+                        if (khoangCachDiem(g_diemDauTuong, g_trangThai.viTriChuotBatLuoi) >= 4.0) {
+                            g_lichSu.luuBanSao(g_trangThai);
+                            g_trangThai.dsTuong.push_back(Tuong(g_trangThai.maTiepTheo++,
+                                                                g_diemDauTuong,
+                                                                g_trangThai.viTriChuotBatLuoi, 6));
+                            g_trangThai.thongBaoTrangThai = "Da them Tuong (Bresenham)";
                         }
-                        g_wallPendingStart = false;
+                        g_dangChoDiemCuoiTuong = false;
                     } else {
-                        g_state.isDragging = true;
-                        g_state.dragStartPos = g_state.cursorSnappedPos;
+                        g_trangThai.dangKeo = true;
+                        g_trangThai.diemBatDauKeo = g_trangThai.viTriChuotBatLuoi;
                     }
                     break;
 
-                case TOOL_ROOM:
-                    g_state.isDragging = true;
-                    g_state.dragStartPos = g_state.cursorSnappedPos;
+                case CC_PHONG:
+                    g_trangThai.dangKeo = true;
+                    g_trangThai.diemBatDauKeo = g_trangThai.viTriChuotBatLuoi;
                     break;
 
-                case TOOL_DOOR:
-                    placeDoorAt(canvasPt);
+                case CC_CUA_DI:
+                    datCuaDiTai(diemBangVe);
                     break;
 
-                case TOOL_WINDOW:
-                    placeWindowAt(canvasPt);
+                case CC_CUA_SO:
+                    datCuaSoTai(diemBangVe);
                     break;
 
-                case TOOL_CLOSET:
-                    placeFurnitureAt(g_state.cursorSnappedPos);
+                case CC_TU:
+                    datNoiThatTai(g_trangThai.viTriChuotBatLuoi);
                     break;
 
-                case TOOL_FILL:
-                    handleFillClick(cx, cy);
+                case CC_TO_MAU:
+                    xuLyClickToMau(cx, cy);
                     break;
 
                 default:
                     break;
             }
-        } else if (state == GLUT_UP) {
-            if (g_clipHandleDrag >= 0) {
-                g_clipHandleDrag = -1;
-                g_state.statusMessage = "Clipping Window updated";
+        } else if (trangThaiNut == GLUT_UP) {
+            if (g_gocKhungXenDangKeo >= 0) {
+                g_gocKhungXenDangKeo = -1;
+                g_trangThai.thongBaoTrangThai = "Da cap nhat khung xen";
             }
-            if (g_draggingSelected) {
-                g_draggingSelected = false;
+            if (g_dangKeoDoiTuong) {
+                g_dangKeoDoiTuong = false;
             }
-            if (g_state.isDragging && g_state.cursorInCanvas) {
-                Point2D endPt = g_state.cursorSnappedPos;
-                if (g_state.activeTool == TOOL_CLIP_EDIT) {
-                    int x1 = toPixel(std::min(g_state.dragStartPos.x, endPt.x));
-                    int y1 = toPixel(std::min(g_state.dragStartPos.y, endPt.y));
-                    int x2 = toPixel(std::max(g_state.dragStartPos.x, endPt.x));
-                    int y2 = toPixel(std::max(g_state.dragStartPos.y, endPt.y));
+            if (g_trangThai.dangKeo && g_trangThai.chuotTrongBangVe) {
+                Diem2D diemCuoi = g_trangThai.viTriChuotBatLuoi;
+                if (g_trangThai.congCuHienTai == CC_VE_KHUNG_XEN) {
+                    int x1 = sangPixel(std::min(g_trangThai.diemBatDauKeo.x, diemCuoi.x));
+                    int y1 = sangPixel(std::min(g_trangThai.diemBatDauKeo.y, diemCuoi.y));
+                    int x2 = sangPixel(std::max(g_trangThai.diemBatDauKeo.x, diemCuoi.x));
+                    int y2 = sangPixel(std::max(g_trangThai.diemBatDauKeo.y, diemCuoi.y));
                     if ((x2 - x1) >= 40 && (y2 - y1) >= 40) {
-                        g_state.clipWindow.enabled = true;
-                        g_state.clipWindow.xmin = x1;
-                        g_state.clipWindow.ymin = y1;
-                        g_state.clipWindow.xmax = x2;
-                        g_state.clipWindow.ymax = y2;
-                        g_state.statusMessage = "Updated Clipping Window (Cohen-Sutherland)";
+                        g_trangThai.khungXen.dangBat = true;
+                        g_trangThai.khungXen.xMin = x1;
+                        g_trangThai.khungXen.yMin = y1;
+                        g_trangThai.khungXen.xMax = x2;
+                        g_trangThai.khungXen.yMax = y2;
+                        g_trangThai.thongBaoTrangThai = "Da ve khung xen moi (Cohen-Sutherland)";
                     }
-                } else if (g_state.activeTool == TOOL_WALL) {
-                    if (pointDist(g_state.dragStartPos, endPt) >= 6.0) {
-                        g_history.pushSnapshot(g_state);
-                        g_state.walls.push_back(Wall(g_state.nextEntityId++,
-                                                     g_state.dragStartPos, endPt, 6));
-                        g_state.statusMessage = "Added Wall (Bresenham)";
+                } else if (g_trangThai.congCuHienTai == CC_TUONG) {
+                    if (khoangCachDiem(g_trangThai.diemBatDauKeo, diemCuoi) >= 6.0) {
+                        g_lichSu.luuBanSao(g_trangThai);
+                        g_trangThai.dsTuong.push_back(Tuong(g_trangThai.maTiepTheo++,
+                                                            g_trangThai.diemBatDauKeo, diemCuoi, 6));
+                        g_trangThai.thongBaoTrangThai = "Da them Tuong (Bresenham)";
                     } else {
-                        g_wallPendingStart = true;
-                        g_wallStartPt = g_state.dragStartPos;
-                        g_state.statusMessage = "Click second point to finish Wall (Right-click to cancel)";
+                        g_dangChoDiemCuoiTuong = true;
+                        g_diemDauTuong = g_trangThai.diemBatDauKeo;
+                        g_trangThai.thongBaoTrangThai = "Click diem thu 2 de ket thuc Tuong (Chuot phai de huy)";
                     }
-                } else if (g_state.activeTool == TOOL_ROOM) {
-                    double w = std::fabs(endPt.x - g_state.dragStartPos.x);
-                    double h = std::fabs(endPt.y - g_state.dragStartPos.y);
-                    if (w >= 20.0 && h >= 20.0) {
-                        g_history.pushSnapshot(g_state);
-                        double x1 = std::min(g_state.dragStartPos.x, endPt.x);
-                        double y1 = std::min(g_state.dragStartPos.y, endPt.y);
-                        double x2 = std::max(g_state.dragStartPos.x, endPt.x);
-                        double y2 = std::max(g_state.dragStartPos.y, endPt.y);
+                } else if (g_trangThai.congCuHienTai == CC_PHONG) {
+                    double rong = std::fabs(diemCuoi.x - g_trangThai.diemBatDauKeo.x);
+                    double cao  = std::fabs(diemCuoi.y - g_trangThai.diemBatDauKeo.y);
+                    if (rong >= 20.0 && cao >= 20.0) {
+                        g_lichSu.luuBanSao(g_trangThai);
+                        double x1 = std::min(g_trangThai.diemBatDauKeo.x, diemCuoi.x);
+                        double y1 = std::min(g_trangThai.diemBatDauKeo.y, diemCuoi.y);
+                        double x2 = std::max(g_trangThai.diemBatDauKeo.x, diemCuoi.x);
+                        double y2 = std::max(g_trangThai.diemBatDauKeo.y, diemCuoi.y);
 
-                        g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(x1, y1), Point2D(x2, y1), 6));
-                        g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(x2, y1), Point2D(x2, y2), 6));
-                        g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(x2, y2), Point2D(x1, y2), 6));
-                        g_state.walls.push_back(Wall(g_state.nextEntityId++, Point2D(x1, y2), Point2D(x1, y1), 6));
+                        g_trangThai.dsTuong.push_back(Tuong(g_trangThai.maTiepTheo++, Diem2D(x1, y1), Diem2D(x2, y1), 6));
+                        g_trangThai.dsTuong.push_back(Tuong(g_trangThai.maTiepTheo++, Diem2D(x2, y1), Diem2D(x2, y2), 6));
+                        g_trangThai.dsTuong.push_back(Tuong(g_trangThai.maTiepTheo++, Diem2D(x2, y2), Diem2D(x1, y2), 6));
+                        g_trangThai.dsTuong.push_back(Tuong(g_trangThai.maTiepTheo++, Diem2D(x1, y2), Diem2D(x1, y1), 6));
 
-                        char labelBuf[32];
-                        std::snprintf(labelBuf, sizeof(labelBuf), "Room %d", g_state.nextRoomNumber++);
-                        g_state.roomLabels.push_back(RoomLabel(g_state.nextEntityId++,
-                                                               labelBuf,
-                                                               Point2D((x1 + x2) * 0.5, (y1 + y2) * 0.5)));
-                        g_state.statusMessage = std::string("Created ") + labelBuf;
+                        char boDemNhan[32];
+                        std::snprintf(boDemNhan, sizeof(boDemNhan), "Room %d", g_trangThai.soPhongTiepTheo++);
+                        g_trangThai.dsNhanPhong.push_back(NhanPhong(g_trangThai.maTiepTheo++,
+                                                                    boDemNhan,
+                                                                    Diem2D((x1 + x2) * 0.5, (y1 + y2) * 0.5)));
+                        g_trangThai.thongBaoTrangThai = std::string("Da tao ") + boDemNhan;
                     }
                 }
             }
-            g_state.isDragging = false;
+            g_trangThai.dangKeo = false;
         }
     }
 
     glutPostRedisplay();
 }
 
-static void motion(int x, int y) {
-    Point2D canvasPt = screenToCanvas(x, y);
-    int cx = toPixel(canvasPt.x);
-    int cy = toPixel(canvasPt.y);
+static void xuLyKeoChuot(int x, int y) {
+    Diem2D diemBangVe = manHinhSangBangVe(x, y);
+    int cx = sangPixel(diemBangVe.x);
+    int cy = sangPixel(diemBangVe.y);
 
-    g_state.cursorCanvasPos  = canvasPt;
-    g_state.cursorSnappedPos = applySnapIfEnabled(canvasPt);
-    g_state.cursorInCanvas   = g_canvas.isInsideCanvasRegion(cx, cy);
+    g_trangThai.viTriChuotBangVe  = diemBangVe;
+    g_trangThai.viTriChuotBatLuoi = apDungBatLuoiNeuBat(diemBangVe);
+    g_trangThai.chuotTrongBangVe  = g_bangVe.namTrongVungVe(cx, cy) && !g_giaoDien.diemNamTrongGiaoDien(cx, cy, g_caoCuaSo);
 
-    if (g_clipHandleDrag >= 0) {
-        updateClipHandle(g_clipHandleDrag, g_state.cursorSnappedPos);
+    if (g_gocKhungXenDangKeo >= 0) {
+        capNhatGocKhungXen(g_gocKhungXenDangKeo, g_trangThai.viTriChuotBatLuoi);
         glutPostRedisplay();
         return;
     }
 
-    if (g_draggingSelected && g_state.cursorInCanvas) {
-        double dx = g_state.cursorSnappedPos.x - g_lastDragPos.x;
-        double dy = g_state.cursorSnappedPos.y - g_lastDragPos.y;
+    if (g_dangKeoDoiTuong && g_trangThai.chuotTrongBangVe) {
+        double dx = g_trangThai.viTriChuotBatLuoi.x - g_viTriKeoTruoc.x;
+        double dy = g_trangThai.viTriChuotBatLuoi.y - g_viTriKeoTruoc.y;
         if (std::fabs(dx) > 1e-6 || std::fabs(dy) > 1e-6) {
-            translateSelected(dx, dy, false);
-            g_lastDragPos = g_state.cursorSnappedPos;
+            tinhTienDangChon(dx, dy, false);
+            g_viTriKeoTruoc = g_trangThai.viTriChuotBatLuoi;
         }
     }
 
     glutPostRedisplay();
 }
 
-static void passiveMotion(int x, int y) {
-    Point2D canvasPt = screenToCanvas(x, y);
-    int cx = toPixel(canvasPt.x);
-    int cy = toPixel(canvasPt.y);
+static void xuLyDiChuot(int x, int y) {
+    Diem2D diemBangVe = manHinhSangBangVe(x, y);
+    int cx = sangPixel(diemBangVe.x);
+    int cy = sangPixel(diemBangVe.y);
 
-    g_state.cursorCanvasPos  = canvasPt;
-    g_state.cursorSnappedPos = applySnapIfEnabled(canvasPt);
-    g_state.cursorInCanvas   = g_canvas.isInsideCanvasRegion(cx, cy);
+    g_trangThai.viTriChuotBangVe  = diemBangVe;
+    g_trangThai.viTriChuotBatLuoi = apDungBatLuoiNeuBat(diemBangVe);
+    g_trangThai.chuotTrongBangVe  = g_bangVe.namTrongVungVe(cx, cy) && !g_giaoDien.diemNamTrongGiaoDien(cx, cy, g_caoCuaSo);
 
-    g_ui.updateHover(cx, cy);
+    g_giaoDien.capNhatDiChuot(cx, cy);
     glutPostRedisplay();
 }
 
-static void keyboard(unsigned char key, int x, int y) {
+static void xuLyBanPhim(unsigned char phim, int x, int y) {
     (void)x;
     (void)y;
 
-    switch (key) {
+    switch (phim) {
         case 27: // ESC
-            if (g_wallPendingStart || g_state.isDragging || g_state.selectedType != SEL_NONE) {
-                g_wallPendingStart = false;
-                g_state.isDragging = false;
-                g_draggingSelected = false;
-                clearSelection();
-                g_state.statusMessage = "Cancelled / Cleared selection";
+            if (g_dangChoDiemCuoiTuong || g_trangThai.dangKeo || g_trangThai.loaiDangChon != CHON_KHONG) {
+                g_dangChoDiemCuoiTuong = false;
+                g_trangThai.dangKeo    = false;
+                g_dangKeoDoiTuong      = false;
+                boChonTatCa();
+                g_trangThai.thongBaoTrangThai = "Da huy thao tac / bo chon";
             } else {
                 std::exit(0);
             }
             break;
 
-        case 8:   // Backspace
-        case 127: // Delete
-            deleteSelected();
+        case 8:
+        case 127:
+            xoaDoiTuongDangChon();
             break;
 
-        case 26:  // Ctrl+Z
+        case 26:
         case 'z':
         case 'Z':
-            performUndo();
+            thucHienHoanTac();
             break;
 
-        case 25:  // Ctrl+Y
+        case 25:
         case 'y':
         case 'Y':
-            performRedo();
+            thucHienLamLai();
             break;
 
-        case 19:  // Ctrl+S
+        case 19:
         case 'p':
         case 'P':
-            performSave();
+            thucHienLuu();
             break;
 
-        case 15:  // Ctrl+O
+        case 15:
         case 'l':
         case 'L':
-            performLoad();
+            thucHienTai();
             break;
 
-        case 9: // Tab -> cycle furniture type
-            if (g_state.activeFurnitureType == FURN_CLOSET) {
-                g_state.activeFurnitureType = FURN_ROUND_TABLE;
-                g_state.statusMessage = "Furniture: Round Table (Midpoint Circle)";
-            } else if (g_state.activeFurnitureType == FURN_ROUND_TABLE) {
-                g_state.activeFurnitureType = FURN_ELLIPSE_TABLE;
-                g_state.statusMessage = "Furniture: Oval Table (Midpoint Ellipse)";
+        case 9: // Tab
+            if (g_trangThai.loaiNoiThatHienTai == NT_TU) {
+                g_trangThai.loaiNoiThatHienTai = NT_BAN_TRON;
+                g_trangThai.thongBaoTrangThai = "Noi that: Ban tron (Midpoint Circle)";
+            } else if (g_trangThai.loaiNoiThatHienTai == NT_BAN_TRON) {
+                g_trangThai.loaiNoiThatHienTai = NT_BAN_BAU_DUC;
+                g_trangThai.thongBaoTrangThai = "Noi that: Ban bau duc (Midpoint Ellipse)";
             } else {
-                g_state.activeFurnitureType = FURN_CLOSET;
-                g_state.statusMessage = "Furniture: Closet (Bresenham Rect)";
+                g_trangThai.loaiNoiThatHienTai = NT_TU;
+                g_trangThai.thongBaoTrangThai = "Noi that: Tu chu nhat (Bresenham)";
             }
             break;
 
-        // 2D Transformations on selected object
         case 'q':
         case 'Q':
         case '[':
-            rotateSelected(15.0);
+            quayDangChon(15.0);
             break;
         case 'e':
         case 'E':
         case ']':
-            rotateSelected(-15.0);
+            quayDangChon(-15.0);
             break;
         case '+':
         case '=':
-            scaleSelected(1.1);
+            tyLeDangChon(1.1);
             break;
         case '-':
         case '_':
-            scaleSelected(1.0 / 1.1);
+            tyLeDangChon(1.0 / 1.1);
             break;
         case 'f':
         case 'F':
-            reflectSelected();
+            doiXungDangChon();
             break;
 
-        // Toggles & modes
         case 'g':
         case 'G':
-            g_state.showGrid = !g_state.showGrid;
-            g_state.statusMessage = g_state.showGrid ? "Grid ON" : "Grid OFF";
+            g_trangThai.hienLuoi = !g_trangThai.hienLuoi;
+            g_trangThai.thongBaoTrangThai = g_trangThai.hienLuoi ? "Bat luoi" : "Tat luoi";
             break;
         case 's':
         case 'S':
-            g_state.snapEnabled = !g_state.snapEnabled;
-            g_state.statusMessage = g_state.snapEnabled ? "Snap-to-Grid ON" : "Snap-to-Grid OFF";
+            g_trangThai.batDinhLuoi = !g_trangThai.batDinhLuoi;
+            g_trangThai.thongBaoTrangThai = g_trangThai.batDinhLuoi ? "Bat bat diem luoi" : "Tat bat diem luoi";
             break;
         case 'c':
         case 'C':
-            g_state.clipWindow.enabled = !g_state.clipWindow.enabled;
-            g_state.statusMessage = g_state.clipWindow.enabled ? "Clipping Window ON (Drag red corners to resize)" : "Clipping Window OFF";
+            g_trangThai.khungXen.dangBat = !g_trangThai.khungXen.dangBat;
+            g_trangThai.thongBaoTrangThai = g_trangThai.khungXen.dangBat ? "Bat khung xen (keo 4 goc do)" : "Tat khung xen";
             break;
         case 'k':
         case 'K':
-            g_state.clipWindow.enabled = true;
-            g_state.activeTool = TOOL_CLIP_EDIT;
-            clearSelection();
-            g_state.statusMessage = "Drag on canvas to draw a new Clipping Window";
+            g_trangThai.khungXen.dangBat = true;
+            g_trangThai.congCuHienTai = CC_VE_KHUNG_XEN;
+            boChonTatCa();
+            g_trangThai.thongBaoTrangThai = "Keo chuot tren bang ve de tao khung xen moi";
             break;
         case 'h':
         case 'H':
-            g_showClippedGhost = !g_showClippedGhost;
-            g_state.statusMessage = g_showClippedGhost ? "Clipped-out dashed ghost lines ON" : "Clipped-out lines HIDDEN";
+            g_hienNetDutNgoaiXen = !g_hienNetDutNgoaiXen;
+            g_trangThai.thongBaoTrangThai = g_hienNetDutNgoaiXen ? "Hien net dut ngoai khung xen" : "An hoan toan ngoai khung xen";
             break;
         case 'd':
         case 'D':
-            g_state.showDimensions = !g_state.showDimensions;
-            g_state.statusMessage = g_state.showDimensions ? "Dimension ON (20px = 1.0m)" : "Dimension OFF";
+            g_trangThai.hienKichThuoc = !g_trangThai.hienKichThuoc;
+            g_trangThai.thongBaoTrangThai = g_trangThai.hienKichThuoc ? "Hien kich thuoc (20px = 1.0m)" : "An kich thuoc";
             break;
         case 'm':
         case 'M':
-            loadSampleApartment(true);
+            taiCanHoMau(true);
             break;
         case 't':
         case 'T':
-            g_ui.setTestPanelOpen(!g_ui.isTestPanelOpen());
-            g_state.statusMessage = g_ui.isTestPanelOpen() ? "Opened Built-in Test Runner" : "Closed Test Runner";
+            g_giaoDien.datMoBangKiemThu(!g_giaoDien.dangMoBangKiemThu());
+            g_trangThai.thongBaoTrangThai = g_giaoDien.dangMoBangKiemThu() ? "Da mo bang kiem thu" : "Da dong bang kiem thu";
             break;
 
-        // Tool shortcuts
-        case '1': g_state.activeTool = TOOL_ROOM;   g_wallPendingStart = false; clearSelection(); g_state.statusMessage = "Tool: Room";   break;
-        case '2': g_state.activeTool = TOOL_WALL;   g_wallPendingStart = false; clearSelection(); g_state.statusMessage = "Tool: Wall";   break;
-        case '3': g_state.activeTool = TOOL_DOOR;   g_wallPendingStart = false; clearSelection(); g_state.statusMessage = "Tool: Door";   break;
-        case '4': g_state.activeTool = TOOL_WINDOW; g_wallPendingStart = false; clearSelection(); g_state.statusMessage = "Tool: Window"; break;
-        case '5': g_state.activeTool = TOOL_CLOSET; g_wallPendingStart = false; clearSelection(); g_state.statusMessage = "Tool: Closet (Tab to cycle)"; break;
-        case '6': g_state.activeTool = TOOL_FILL;   g_wallPendingStart = false; clearSelection(); g_state.statusMessage = "Tool: Fill";   break;
-        case '7': g_state.activeTool = TOOL_SELECT; g_wallPendingStart = false; g_state.statusMessage = "Tool: Select (Click object to transform)"; break;
+        case '1': g_trangThai.congCuHienTai = CC_PHONG;  g_dangChoDiemCuoiTuong = false; boChonTatCa(); g_trangThai.thongBaoTrangThai = "Cong cu: Ve phong"; break;
+        case '2': g_trangThai.congCuHienTai = CC_TUONG;  g_dangChoDiemCuoiTuong = false; boChonTatCa(); g_trangThai.thongBaoTrangThai = "Cong cu: Ve tuong"; break;
+        case '3': g_trangThai.congCuHienTai = CC_CUA_DI; g_dangChoDiemCuoiTuong = false; boChonTatCa(); g_trangThai.thongBaoTrangThai = "Cong cu: Dat cua di"; break;
+        case '4': g_trangThai.congCuHienTai = CC_CUA_SO; g_dangChoDiemCuoiTuong = false; boChonTatCa(); g_trangThai.thongBaoTrangThai = "Cong cu: Dat cua so"; break;
+        case '5': g_trangThai.congCuHienTai = CC_TU;     g_dangChoDiemCuoiTuong = false; boChonTatCa(); g_trangThai.thongBaoTrangThai = "Cong cu: Dat noi that (Tab de doi)"; break;
+        case '6': g_trangThai.congCuHienTai = CC_TO_MAU; g_dangChoDiemCuoiTuong = false; boChonTatCa(); g_trangThai.thongBaoTrangThai = "Cong cu: To mau phong"; break;
+        case '7': g_trangThai.congCuHienTai = CC_CHON;   g_dangChoDiemCuoiTuong = false; boChonTatCa(); g_trangThai.thongBaoTrangThai = "Cong cu: Chon doi tuong"; break;
         default:
             break;
     }
@@ -1610,22 +1587,22 @@ static void keyboard(unsigned char key, int x, int y) {
     glutPostRedisplay();
 }
 
-static void specialKeys(int key, int x, int y) {
+static void xuLyPhimDacBiet(int phim, int x, int y) {
     (void)x;
     (void)y;
 
-    double step = g_state.snapEnabled ? static_cast<double>(g_state.gridSize) : 10.0;
-    if (g_state.selectedType == SEL_NONE) {
-        g_state.statusMessage = "Select an object first (Tool 7 / Select wall) to translate";
+    double buoc = g_trangThai.batDinhLuoi ? static_cast<double>(g_trangThai.buocLuoi) : 10.0;
+    if (g_trangThai.loaiDangChon == CHON_KHONG) {
+        g_trangThai.thongBaoTrangThai = "Hay chon doi tuong truoc (phim 7) de tinh tien";
         glutPostRedisplay();
         return;
     }
 
-    switch (key) {
-        case GLUT_KEY_UP:    translateSelected(0.0,  step, true); g_state.statusMessage = "Translated UP";    break;
-        case GLUT_KEY_DOWN:  translateSelected(0.0, -step, true); g_state.statusMessage = "Translated DOWN";  break;
-        case GLUT_KEY_LEFT:  translateSelected(-step, 0.0, true); g_state.statusMessage = "Translated LEFT";  break;
-        case GLUT_KEY_RIGHT: translateSelected( step, 0.0, true); g_state.statusMessage = "Translated RIGHT"; break;
+    switch (phim) {
+        case GLUT_KEY_UP:    tinhTienDangChon(0.0,  buoc, true); g_trangThai.thongBaoTrangThai = "Tinh tien LEN";   break;
+        case GLUT_KEY_DOWN:  tinhTienDangChon(0.0, -buoc, true); g_trangThai.thongBaoTrangThai = "Tinh tien XUONG"; break;
+        case GLUT_KEY_LEFT:  tinhTienDangChon(-buoc, 0.0, true); g_trangThai.thongBaoTrangThai = "Tinh tien TRAI";  break;
+        case GLUT_KEY_RIGHT: tinhTienDangChon( buoc, 0.0, true); g_trangThai.thongBaoTrangThai = "Tinh tien PHAI";  break;
         default:
             break;
     }
@@ -1636,22 +1613,22 @@ static void specialKeys(int key, int x, int y) {
 int main(int argc, char** argv) {
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
-    glutInitWindowSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+    glutInitWindowSize(CHIEU_RONG_CUA_SO, CHIEU_CAO_CUA_SO);
     glutInitWindowPosition(80, 40);
     glutCreateWindow("FloorPlan 2D - Future_Apartment");
 
     glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-    g_canvas.init(WINDOW_WIDTH, WINDOW_HEIGHT);
-    g_ui.layout(WINDOW_WIDTH, WINDOW_HEIGHT);
-    loadSampleApartment(false);
+    g_bangVe.khoiTao(CHIEU_RONG_CUA_SO, CHIEU_CAO_CUA_SO);
+    g_giaoDien.boTri(CHIEU_RONG_CUA_SO, CHIEU_CAO_CUA_SO);
+    taiCanHoMau(false);
 
-    glutDisplayFunc(display);
-    glutReshapeFunc(reshape);
-    glutMouseFunc(mouse);
-    glutMotionFunc(motion);
-    glutPassiveMotionFunc(passiveMotion);
-    glutKeyboardFunc(keyboard);
-    glutSpecialFunc(specialKeys);
+    glutDisplayFunc(xuLyHienThi);
+    glutReshapeFunc(xuLyDoiKichThuoc);
+    glutMouseFunc(xuLyChuot);
+    glutMotionFunc(xuLyKeoChuot);
+    glutPassiveMotionFunc(xuLyDiChuot);
+    glutKeyboardFunc(xuLyBanPhim);
+    glutSpecialFunc(xuLyPhimDacBiet);
 
     glutMainLoop();
     return 0;

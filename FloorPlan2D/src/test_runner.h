@@ -4,38 +4,38 @@
 #include <string>
 #include <vector>
 
-namespace fp2d {
+namespace mb2d {
 
-struct TestCaseResult {
-    std::string label;
-    bool passed;
+struct KetQuaKiemThu {
+    std::string ten;
+    bool dat;
 
-    TestCaseResult() : label(""), passed(false) {}
-    TestCaseResult(const std::string& l, bool p) : label(l), passed(p) {}
+    KetQuaKiemThu() : ten(""), dat(false) {}
+    KetQuaKiemThu(const std::string& t, bool d) : ten(t), dat(d) {}
 };
 
-struct TestReport {
-    std::string suiteName;
-    std::vector<TestCaseResult> items;
-    int passedCount;
-    int totalCount;
+struct BaoCaoKiemThu {
+    std::string tenBo;
+    std::vector<KetQuaKiemThu> danhSach;
+    int soDat;
+    int tongSo;
 
-    TestReport() : suiteName(""), passedCount(0), totalCount(0) {}
+    BaoCaoKiemThu() : tenBo(""), soDat(0), tongSo(0) {}
 
-    void add(const std::string& label, bool passed) {
-        items.push_back(TestCaseResult(label, passed));
-        ++totalCount;
-        if (passed) {
-            ++passedCount;
+    void them(const std::string& ten, bool dat) {
+        danhSach.push_back(KetQuaKiemThu(ten, dat));
+        ++tongSo;
+        if (dat) {
+            ++soDat;
         }
     }
 };
 
-TestReport runTransformTestSuite();
-TestReport runClipIOTestSuite();
-TestReport runQAAllTestSuite();
-TestReport runAllTestSuites();
+BaoCaoKiemThu chayKiemThuBienDoi();
+BaoCaoKiemThu chayKiemThuXenVaTep();
+BaoCaoKiemThu chayKiemThuTongHopQA();
+BaoCaoKiemThu chayTatCaBoKiemThu();
 
-} // namespace fp2d
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_TEST_RUNNER_H

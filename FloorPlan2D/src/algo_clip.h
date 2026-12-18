@@ -3,32 +3,27 @@
 
 #include "types.h"
 
-namespace fp2d {
+namespace mb2d {
 
-// Cohen-Sutherland 4-bit region outcodes
-const int CS_INSIDE = 0; // 0000
-const int CS_LEFT   = 1; // 0001
-const int CS_RIGHT  = 2; // 0010
-const int CS_BOTTOM = 4; // 0100
-const int CS_TOP    = 8; // 1000
+// Ma vung 4-bit Cohen-Sutherland
+const int MA_TRONG = 0; // 0000
+const int MA_TRAI  = 1; // 0001
+const int MA_PHAI  = 2; // 0010
+const int MA_DUOI  = 4; // 0100
+const int MA_TREN  = 8; // 1000
 
-int computeOutCode(double x, double y, const ClipWindow& win);
+int tinhMaVung(double x, double y, const KhungXen& khung);
 
-// Clips segment (x1, y1)-(x2, y2) against ClipWindow using Cohen-Sutherland.
-// Returns true if any portion of the segment lies inside the window,
-// writing the clipped endpoints into (cx1, cy1)-(cx2, cy2).
-bool clipCohenSutherland(double x1, double y1, double x2, double y2,
-                         const ClipWindow& win,
-                         double& cx1, double& cy1, double& cx2, double& cy2);
+bool xenCohenSutherland(double x1, double y1, double x2, double y2,
+                        const KhungXen& khung,
+                        double& xq1, double& yq1, double& xq2, double& yq2);
 
-// Convenience Point2D overload
-bool clipCohenSutherland(const Point2D& p1, const Point2D& p2,
-                         const ClipWindow& win,
-                         Point2D& outP1, Point2D& outP2);
+bool xenCohenSutherland(const Diem2D& d1, const Diem2D& d2,
+                        const KhungXen& khung,
+                        Diem2D& d1SauXen, Diem2D& d2SauXen);
 
-// Point visibility check inside ClipWindow
-bool isPointInClipWindow(double x, double y, const ClipWindow& win);
+bool diemNamTrongKhungXen(double x, double y, const KhungXen& khung);
 
-} // namespace fp2d
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_ALGO_CLIP_H

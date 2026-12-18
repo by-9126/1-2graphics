@@ -5,53 +5,48 @@
 #include <string>
 #include <vector>
 
-namespace fp2d {
+namespace mb2d {
 
-// Snapshot of the document data (excludes ephemeral cursor/drag state)
-struct StateSnapshot {
-    std::vector<Wall> walls;
-    std::vector<Door> doors;
-    std::vector<WindowOpening> windows;
-    std::vector<Furniture> furnitures;
-    std::vector<RoomSeed> roomSeeds;
-    std::vector<RoomLabel> roomLabels;
-    int nextEntityId;
-    int nextRoomNumber;
+struct BanLuuTrangThai {
+    std::vector<Tuong> dsTuong;
+    std::vector<CuaDi> dsCuaDi;
+    std::vector<CuaSo> dsCuaSo;
+    std::vector<NoiThat> dsNoiThat;
+    std::vector<HatGiongPhong> dsHatGiongPhong;
+    std::vector<NhanPhong> dsNhanPhong;
+    int maTiepTheo;
+    int soPhongTiepTheo;
 };
 
-class HistoryManager {
+class QuanLyLichSu {
 public:
-    explicit HistoryManager(size_t maxHistory = 60);
+    explicit QuanLyLichSu(size_t soBuocToiDa = 60);
 
-    // Save current state before a mutating action; clears redo stack
-    void pushSnapshot(const AppState& state);
+    void luuBanSao(const TrangThaiUngDung& trangThai);
 
-    bool canUndo() const { return !m_undoStack.empty(); }
-    bool canRedo() const { return !m_redoStack.empty(); }
+    bool coTheHoanTac() const { return !m_nganXepHoanTac.empty(); }
+    bool coTheLamLai() const { return !m_nganXepLamLai.empty(); }
 
-    // Restore previous state; returns true if undo succeeded
-    bool undo(AppState& state);
+    bool hoanTac(TrangThaiUngDung& trangThai);
+    bool lamLai(TrangThaiUngDung& trangThai);
 
-    // Restore undone state; returns true if redo succeeded
-    bool redo(AppState& state);
-
-    void clear();
+    void xoaLichSu();
 
 private:
-    static StateSnapshot capture(const AppState& state);
-    static void restore(const StateSnapshot& snap, AppState& state);
+    static BanLuuTrangThai chupTrangThai(const TrangThaiUngDung& trangThai);
+    static void khoiPhucTrangThai(const BanLuuTrangThai& banLuu, TrangThaiUngDung& trangThai);
 
-    size_t m_maxHistory;
-    std::vector<StateSnapshot> m_undoStack;
-    std::vector<StateSnapshot> m_redoStack;
+    size_t m_soBuocToiDa;
+    std::vector<BanLuuTrangThai> m_nganXepHoanTac;
+    std::vector<BanLuuTrangThai> m_nganXepLamLai;
 };
 
 // ============================================================================
-// Floor Plan Text File Persistence (floorplan_save.txt)
+// Luu / Tai mat bang dang file van ban (floorplan_save.txt)
 // ============================================================================
-bool saveFloorPlan(const std::string& filePath, const AppState& state);
-bool loadFloorPlan(const std::string& filePath, AppState& state);
+bool luuMatBang(const std::string& duongDanTep, const TrangThaiUngDung& trangThai);
+bool taiMatBang(const std::string& duongDanTep, TrangThaiUngDung& trangThai);
 
-} // namespace fp2d
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_IO_MANAGER_H

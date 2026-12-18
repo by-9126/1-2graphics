@@ -4,26 +4,22 @@
 #include "canvas.h"
 #include "types.h"
 
-namespace fp2d {
+namespace mb2d {
 
-struct FillResult {
-    int pixelsFilled;
-    bool hitCanvasEdge;
+struct KetQuaToMau {
+    int soDiemAnhDaTo;
+    bool chamBienBangVe;
 
-    FillResult() : pixelsFilled(0), hitCanvasEdge(false) {}
+    KetQuaToMau() : soDiemAnhDaTo(0), chamBienBangVe(false) {}
 };
 
-// Non-recursive 4-connected Flood Fill using BFS Queue (std::queue)
-// Replaces contiguous pixels matching the seed pixel's original color with fillColor.
-// Strictly bounded inside canvas.getCanvasRegion().
-FillResult floodFillQueue(Canvas& canvas, int seedX, int seedY, const Color& fillColor);
+// To mau loang 4 huong khu de quy dung hang doi BFS (std::queue)
+KetQuaToMau toMauLoangHangDoi(BangVe& bangVe, int hatX, int hatY, const MauSac& mauTo);
 
-// Non-recursive 4-connected Boundary Fill using DFS Stack (std::stack)
-// Fills pixels until hitting boundaryColor or fillColor.
-// Strictly bounded inside canvas.getCanvasRegion().
-FillResult boundaryFillStack(Canvas& canvas, int seedX, int seedY,
-                             const Color& fillColor, const Color& boundaryColor);
+// To mau theo bien 4 huong khu de quy dung ngan xep DFS (std::stack)
+KetQuaToMau toMauBienNganXep(BangVe& bangVe, int hatX, int hatY,
+                             const MauSac& mauTo, const MauSac& mauBien);
 
-} // namespace fp2d
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_ALGO_FILL_H

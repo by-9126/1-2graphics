@@ -6,111 +6,102 @@
 #include <string>
 #include <vector>
 
-namespace fp2d {
+namespace mb2d {
 
-enum UIButtonId {
-    BTN_NONE = 0,
-    // Topbar buttons
-    BTN_UNDO,
-    BTN_REDO,
-    BTN_GRID,
-    BTN_CLIP,
-    BTN_SAVE,
-    BTN_LOAD,
-    BTN_TESTS,
-    BTN_RESET,
-    // Bottom toolbar buttons
-    BTN_ROOM,
-    BTN_WALL,
-    BTN_DOOR,
-    BTN_WINDOW,
-    BTN_CLOSET,
-    BTN_DIMENSION,
-    BTN_FILL,
-    BTN_SELECT,
-    // Built-in Test Runner panel buttons
-    BTN_TEST_TRANSFORM,
-    BTN_TEST_CLIP_IO,
-    BTN_TEST_QA_ALL,
-    BTN_TEST_RUN_ALL,
-    BTN_TEST_CLOSE
+enum MaNutBam {
+    NUT_KHONG = 0,
+    // Thanh cong cu tren
+    NUT_HOAN_TAC,
+    NUT_LAM_LAI,
+    NUT_LUOI,
+    NUT_XEN,
+    NUT_LUU,
+    NUT_TAI,
+    NUT_KIEM_THU,
+    NUT_DAT_LAI,
+    // Thanh cong cu duoi
+    NUT_PHONG,
+    NUT_TUONG,
+    NUT_CUA_DI,
+    NUT_CUA_SO,
+    NUT_TU,
+    NUT_KICH_THUOC,
+    NUT_TO_MAU,
+    NUT_CHON,
+    // Bang kiem thu tich hop
+    NUT_KT_BIEN_DOI,
+    NUT_KT_XEN_TEP,
+    NUT_KT_TONG_HOP,
+    NUT_KT_TAT_CA,
+    NUT_KT_DONG
 };
 
-struct UIButton {
-    UIButtonId id;
-    std::string label;
-    Rect bounds;
-    bool isToggle;
-    Color accentColor;
+struct NutBam {
+    MaNutBam ma;
+    std::string nhan;
+    HinhChuNhat khung;
+    bool laNutBatTat;
+    MauSac mauNhan;
 
-    UIButton()
-        : id(BTN_NONE), label(""), bounds(), isToggle(false), accentColor(Colors::WINDOW_BLUE) {}
+    NutBam()
+        : ma(NUT_KHONG), nhan(""), khung(), laNutBatTat(false), mauNhan(BangMau::CUA_SO_XANH) {}
 
-    UIButton(UIButtonId btnId, const std::string& text, const Rect& rect,
-             bool toggle = false, Color accent = Colors::WINDOW_BLUE)
-        : id(btnId), label(text), bounds(rect), isToggle(toggle), accentColor(accent) {}
+    NutBam(MaNutBam giaTriMa, const std::string& chu, const HinhChuNhat& hcn,
+           bool batTat = false, MauSac mau = BangMau::CUA_SO_XANH)
+        : ma(giaTriMa), nhan(chu), khung(hcn), laNutBatTat(batTat), mauNhan(mau) {}
 };
 
-struct ColorSwatch {
-    Color color;
-    std::string name;
-    Rect bounds;
+struct OMau {
+    MauSac mau;
+    std::string ten;
+    HinhChuNhat khung;
 
-    ColorSwatch() : color(Colors::ROOM_CREAM), name(""), bounds() {}
-    ColorSwatch(const Color& c, const std::string& n, const Rect& r)
-        : color(c), name(n), bounds(r) {}
+    OMau() : mau(BangMau::PHONG_VANG_KEM), ten(""), khung() {}
+    OMau(const MauSac& m, const std::string& t, const HinhChuNhat& k)
+        : mau(m), ten(t), khung(k) {}
 };
 
-// Core Day 1 UI utility functions
-bool isPointInRect(int px, int py, const Rect& rect);
-void drawText(float x, float y, const std::string& text, const Color& color, void* font = NULL);
-void drawRectFilledGL(const Rect& rect, const Color& color);
-void drawRectBorderGL(const Rect& rect, const Color& color, float lineWidth = 1.0f);
-void drawButton(const UIButton& btn, bool isActive, bool isHovered);
+// Cac ham tien ich ve giao dien 2D
+bool diemNamTrongHCN(int px, int py, const HinhChuNhat& hcn);
+void veChu(float x, float y, const std::string& chu, const MauSac& mau, void* phongChu = NULL);
+void veHCNToMauGL(const HinhChuNhat& hcn, const MauSac& mau);
+void veVienHCNGL(const HinhChuNhat& hcn, const MauSac& mau, float doDayVien = 1.0f);
+void veNutBam(const NutBam& nut, bool dangBat, bool dangDiChuot);
 
-class UIManager {
+class QuanLyGiaoDien {
 public:
-    UIManager();
+    QuanLyGiaoDien();
 
-    // Compute pixel layout for Topbar and Bottom Toolbar based on window size
-    void layout(int windowWidth, int windowHeight);
+    void boTri(int rongCuaSo, int caoCuaSo);
+    void hienThi(const TrangThaiUngDung& trangThai, int rongCuaSo, int caoCuaSo) const;
 
-    // Render Topbar, Bottom Toolbar, and HUD status info using OpenGL 2D ortho
-    void render(const AppState& state, int windowWidth, int windowHeight) const;
+    bool capNhatDiChuot(int bangVeX, int bangVeY);
+    bool xuLyClick(int bangVeX, int bangVeY, TrangThaiUngDung& trangThai, MaNutBam& maNutDuocClick);
+    bool diemNamTrongGiaoDien(int bangVeX, int bangVeY, int caoCuaSo) const;
 
-    // Update hover state on passive motion; returns true if hover changed
-    bool updateHover(int canvasX, int canvasY);
-
-    // Handle left click on UI; returns true if click was consumed by UI
-    bool handleClick(int canvasX, int canvasY, AppState& state, UIButtonId& outClickedId);
-
-    // Check whether a point falls inside Topbar, Bottom Toolbar, or open Test Panel
-    bool isPointInUI(int canvasX, int canvasY, int windowHeight) const;
-
-    // Built-in Test Runner Panel control
-    bool isTestPanelOpen() const { return m_testPanelOpen; }
-    void setTestPanelOpen(bool open) { m_testPanelOpen = open; }
-    void setTestReport(const TestReport& report) { m_lastReport = report; m_hasReport = true; }
+    bool dangMoBangKiemThu() const { return m_moBangKiemThu; }
+    void datMoBangKiemThu(bool mo) { m_moBangKiemThu = mo; }
+    void datBaoCaoKiemThu(const BaoCaoKiemThu& baoCao) { m_baoCaoCuoi = baoCao; m_coBaoCao = true; }
 
 private:
-    bool isButtonActive(const UIButton& btn, const AppState& state) const;
-    std::string getToolName(ToolMode tool) const;
-    std::string getFurnitureName(FurnitureType type) const;
-    std::string getShortcutHint(const AppState& state) const;
-    void renderTestPanel() const;
+    bool kiemTraNutDangBat(const NutBam& nut, const TrangThaiUngDung& trangThai) const;
+    std::string layTenCongCu(CheDoCongCu congCu) const;
+    std::string layTenNoiThat(LoaiNoiThat loai) const;
+    std::string layGoiYPhimTat(const TrangThaiUngDung& trangThai) const;
+    void veBangKiemThu() const;
 
-    std::vector<UIButton> m_topButtons;
-    std::vector<UIButton> m_bottomButtons;
-    std::vector<UIButton> m_testPanelButtons;
-    std::vector<ColorSwatch> m_paletteSwatches;
-    Rect m_testPanelRect;
-    bool m_testPanelOpen;
-    bool m_hasReport;
-    TestReport m_lastReport;
-    UIButtonId m_hoveredId;
-    int m_hoveredSwatchIndex;
+    std::vector<NutBam> m_dsNutTren;
+    std::vector<NutBam> m_dsNutDuoi;
+    std::vector<NutBam> m_dsNutBangKiemThu;
+    std::vector<OMau> m_dsOMau;
+    HinhChuNhat m_khungBangKiemThu;
+    bool m_moBangKiemThu;
+    bool m_coBaoCao;
+    BaoCaoKiemThu m_baoCaoCuoi;
+    MaNutBam m_maNutDiChuot;
+    int m_chiSoOMauDiChuot;
 };
 
-} // namespace fp2d
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_UI_H

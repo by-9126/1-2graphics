@@ -1,5 +1,6 @@
 # Build artifacts
 FloorPlan2D/build/
+FloorPlan2D/docs/
 *.exe
 *.o
 *.obj

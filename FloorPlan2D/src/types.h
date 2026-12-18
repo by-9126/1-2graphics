@@ -4,274 +4,272 @@
 #include <string>
 #include <vector>
 
-namespace fp2d {
+namespace mb2d {
 
 // ============================================================================
-// Window & Layout Constants (Unified Coordinate System: bottom-left origin)
+// Hang so cua so & bo cuc (He toa do thong nhat: goc duoi-trai)
 // ============================================================================
-const int WINDOW_WIDTH      = 1200;
-const int WINDOW_HEIGHT     = 800;
-const int TOPBAR_HEIGHT     = 52;
-const int BOTTOMBAR_HEIGHT  = 64;
-const int DEFAULT_GRID_SIZE = 20; // 20px = 1.0m
+const int CHIEU_RONG_CUA_SO       = 1200;
+const int CHIEU_CAO_CUA_SO        = 800;
+const int CHIEU_CAO_THANH_TREN    = 52;
+const int CHIEU_CAO_THANH_DUOI    = 64;
+const int KICH_THUOC_LUOI_MAC_DINH = 20; // 20px = 1.0m
 
 // ============================================================================
-// Basic Geometry & Color Types
+// Kieu hinh hoc & Mau sac co ban
 // ============================================================================
-struct Point2D {
+struct Diem2D {
     double x;
     double y;
 
-    Point2D() : x(0.0), y(0.0) {}
-    Point2D(double xVal, double yVal) : x(xVal), y(yVal) {}
+    Diem2D() : x(0.0), y(0.0) {}
+    Diem2D(double giaTriX, double giaTriY) : x(giaTriX), y(giaTriY) {}
 };
 
-struct Pixel {
+struct DiemAnh {
     unsigned char r;
     unsigned char g;
     unsigned char b;
 
-    Pixel() : r(255), g(255), b(255) {}
-    Pixel(unsigned char red, unsigned char green, unsigned char blue)
-        : r(red), g(green), b(blue) {}
+    DiemAnh() : r(255), g(255), b(255) {}
+    DiemAnh(unsigned char doVal, unsigned char lucVal, unsigned char lamVal)
+        : r(doVal), g(lucVal), b(lamVal) {}
 
-    bool operator==(const Pixel& other) const {
-        return r == other.r && g == other.g && b == other.b;
+    bool operator==(const DiemAnh& khac) const {
+        return r == khac.r && g == khac.g && b == khac.b;
     }
 
-    bool operator!=(const Pixel& other) const {
-        return !(*this == other);
+    bool operator!=(const DiemAnh& khac) const {
+        return !(*this == khac);
     }
 };
 
-// Alias Color to Pixel so Canvas and UI share the same RGB representation
-typedef Pixel Color;
+typedef DiemAnh MauSac;
 
-// Predefined Palette
-namespace Colors {
-    const Color WHITE        (255, 255, 255);
-    const Color CANVAS_BG    (248, 250, 252);
-    const Color GRID_MINOR   (228, 234, 240);
-    const Color GRID_MAJOR   (203, 213, 225);
-    const Color BLACK        ( 30,  41,  59);
-    const Color WALL_DEFAULT ( 30,  41,  59);
-    const Color DOOR_ORANGE  (234,  88,  12);
-    const Color WINDOW_BLUE  ( 37,  99, 235);
-    const Color FURNITURE    (100, 116, 139);
-    const Color SELECT_HL    ( 16, 185, 129);
-    const Color CLIP_BORDER  (220,  38,  38);
+namespace BangMau {
+    const MauSac TRANG            (255, 255, 255);
+    const MauSac NEN_BANG_VE      (248, 250, 252);
+    const MauSac LUOI_PHU         (228, 234, 240);
+    const MauSac LUOI_CHINH       (203, 213, 225);
+    const MauSac DEN              ( 30,  41,  59);
+    const MauSac TUONG_MAC_DINH   ( 30,  41,  59);
+    const MauSac CUA_DI_CAM       (234,  88,  12);
+    const MauSac CUA_SO_XANH      ( 37,  99, 235);
+    const MauSac NOI_THAT         (100, 116, 139);
+    const MauSac CHON_NOI_BAT     ( 16, 185, 129);
+    const MauSac VIEN_XEN         (220,  38,  38);
 
-    // Room Pastel Fill Colors
-    const Color ROOM_BLUE    (219, 234, 254);
-    const Color ROOM_CREAM   (254, 243, 199);
-    const Color ROOM_GREEN   (209, 250, 229);
-    const Color ROOM_PINK    (252, 231, 243);
-    const Color ROOM_PURPLE  (237, 233, 254);
-    const Color ROOM_GRAY    (226, 232, 240);
+    // Bang 6 mau pastel to nen phong
+    const MauSac PHONG_XANH_DUONG (219, 234, 254);
+    const MauSac PHONG_VANG_KEM   (254, 243, 199);
+    const MauSac PHONG_XANH_LA    (209, 250, 229);
+    const MauSac PHONG_HONG       (252, 231, 243);
+    const MauSac PHONG_TIM        (237, 233, 254);
+    const MauSac PHONG_XAM        (226, 232, 240);
 }
 
-struct Rect {
-    int x; // bottom-left x
-    int y; // bottom-left y
-    int w;
-    int h;
+struct HinhChuNhat {
+    int x;    // goc duoi-trai x
+    int y;    // goc duoi-trai y
+    int rong;
+    int cao;
 
-    Rect() : x(0), y(0), w(0), h(0) {}
-    Rect(int xVal, int yVal, int wVal, int hVal)
-        : x(xVal), y(yVal), w(wVal), h(hVal) {}
+    HinhChuNhat() : x(0), y(0), rong(0), cao(0) {}
+    HinhChuNhat(int giaTriX, int giaTriY, int giaTriRong, int giaTriCao)
+        : x(giaTriX), y(giaTriY), rong(giaTriRong), cao(giaTriCao) {}
 };
 
 // ============================================================================
-// Floor Plan Domain Entities
+// Cac doi tuong mat bang kien truc 2D
 // ============================================================================
-struct Wall {
-    int id;
-    Point2D p1;
-    Point2D p2;
-    int thickness;
-    Color color;
-    bool selected;
+struct Tuong {
+    int ma;
+    Diem2D d1;
+    Diem2D d2;
+    int doDay;
+    MauSac mau;
+    bool dangChon;
 
-    Wall()
-        : id(0), p1(), p2(), thickness(5), color(Colors::WALL_DEFAULT), selected(false) {}
+    Tuong()
+        : ma(0), d1(), d2(), doDay(5), mau(BangMau::TUONG_MAC_DINH), dangChon(false) {}
 
-    Wall(int idVal, Point2D a, Point2D b, int thick = 5, Color c = Colors::WALL_DEFAULT)
-        : id(idVal), p1(a), p2(b), thickness(thick), color(c), selected(false) {}
+    Tuong(int giaTriMa, Diem2D a, Diem2D b, int giaTriDoDay = 5, MauSac giaTriMau = BangMau::TUONG_MAC_DINH)
+        : ma(giaTriMa), d1(a), d2(b), doDay(giaTriDoDay), mau(giaTriMau), dangChon(false) {}
 };
 
-struct Door {
-    int id;
-    int wallId;         // -1 if standalone
-    Point2D hinge;      // pivot point of the door
-    Point2D endPoint;   // closing point along the wall
-    double radius;      // door leaf width
-    double startAngle;  // degrees
-    double endAngle;    // degrees
-    int swingDir;       // +1 or -1 for reflection/flipping
-    Color color;
-    bool selected;
+struct CuaDi {
+    int ma;
+    int maTuong;        // -1 neu dat doc lap
+    Diem2D banLe;       // diem xoay ban le
+    Diem2D diemCuoi;    // diem dong cua tren tuong
+    double banKinh;     // chieu rong canh cua
+    double gocBatDau;   // don vi do
+    double gocKetThuc;  // don vi do
+    int huongMo;        // +1 hoac -1 (lat doi xung)
+    MauSac mau;
+    bool dangChon;
 
-    Door()
-        : id(0), wallId(-1), hinge(), endPoint(), radius(40.0),
-          startAngle(0.0), endAngle(90.0), swingDir(1),
-          color(Colors::DOOR_ORANGE), selected(false) {}
+    CuaDi()
+        : ma(0), maTuong(-1), banLe(), diemCuoi(), banKinh(40.0),
+          gocBatDau(0.0), gocKetThuc(90.0), huongMo(1),
+          mau(BangMau::CUA_DI_CAM), dangChon(false) {}
 };
 
-struct WindowOpening {
-    int id;
-    int wallId;         // -1 if standalone
-    Point2D p1;
-    Point2D p2;
-    int thickness;
-    Color color;
-    bool selected;
+struct CuaSo {
+    int ma;
+    int maTuong;        // -1 neu dat doc lap
+    Diem2D d1;
+    Diem2D d2;
+    int doDay;
+    MauSac mau;
+    bool dangChon;
 
-    WindowOpening()
-        : id(0), wallId(-1), p1(), p2(), thickness(5),
-          color(Colors::WINDOW_BLUE), selected(false) {}
+    CuaSo()
+        : ma(0), maTuong(-1), d1(), d2(), doDay(5),
+          mau(BangMau::CUA_SO_XANH), dangChon(false) {}
 };
 
-enum FurnitureType {
-    FURN_CLOSET = 0,
-    FURN_ROUND_TABLE,
-    FURN_ELLIPSE_TABLE,
-    FURN_SINK
+enum LoaiNoiThat {
+    NT_TU = 0,
+    NT_BAN_TRON,
+    NT_BAN_BAU_DUC,
+    NT_BON_RUA
 };
 
-struct Furniture {
-    int id;
-    FurnitureType type;
-    Point2D center;
-    double width;
-    double height;
-    double radius;
-    double angleDeg;
-    Color color;
-    bool selected;
+struct NoiThat {
+    int ma;
+    LoaiNoiThat loai;
+    Diem2D tam;
+    double rong;
+    double cao;
+    double banKinh;
+    double gocDo;
+    MauSac mau;
+    bool dangChon;
 
-    Furniture()
-        : id(0), type(FURN_CLOSET), center(), width(60.0), height(30.0),
-          radius(25.0), angleDeg(0.0), color(Colors::FURNITURE), selected(false) {}
+    NoiThat()
+        : ma(0), loai(NT_TU), tam(), rong(60.0), cao(30.0),
+          banKinh(25.0), gocDo(0.0), mau(BangMau::NOI_THAT), dangChon(false) {}
 };
 
-struct RoomSeed {
-    int id;
+struct HatGiongPhong {
+    int ma;
     int x;
     int y;
-    Color fillColor;
-    std::string label;
-    Point2D labelPos;
+    MauSac mauTo;
+    std::string nhan;
+    Diem2D viTriNhan;
 
-    RoomSeed()
-        : id(0), x(0), y(0), fillColor(Colors::ROOM_CREAM), label(""), labelPos() {}
+    HatGiongPhong()
+        : ma(0), x(0), y(0), mauTo(BangMau::PHONG_VANG_KEM), nhan(""), viTriNhan() {}
 
-    RoomSeed(int idVal, int px, int py, Color c, const std::string& name = "")
-        : id(idVal), x(px), y(py), fillColor(c), label(name), labelPos(px, py) {}
+    HatGiongPhong(int giaTriMa, int px, int py, MauSac c, const std::string& ten = "")
+        : ma(giaTriMa), x(px), y(py), mauTo(c), nhan(ten), viTriNhan(px, py) {}
 };
 
-struct RoomLabel {
-    int id;
-    std::string text;
-    Point2D pos;
+struct NhanPhong {
+    int ma;
+    std::string noiDung;
+    Diem2D viTri;
 
-    RoomLabel() : id(0), text(""), pos() {}
-    RoomLabel(int idVal, const std::string& t, Point2D p)
-        : id(idVal), text(t), pos(p) {}
-};
-
-// ============================================================================
-// Clipping Window & Tool Modes
-// ============================================================================
-struct ClipWindow {
-    bool enabled;
-    int xmin;
-    int ymin;
-    int xmax;
-    int ymax;
-
-    ClipWindow()
-        : enabled(false),
-          xmin(150),
-          ymin(BOTTOMBAR_HEIGHT + 80),
-          xmax(WINDOW_WIDTH - 150),
-          ymax(WINDOW_HEIGHT - TOPBAR_HEIGHT - 80) {}
-};
-
-enum ToolMode {
-    TOOL_SELECT = 0,
-    TOOL_ROOM,
-    TOOL_WALL,
-    TOOL_DOOR,
-    TOOL_WINDOW,
-    TOOL_CLOSET,
-    TOOL_FILL,
-    TOOL_CLIP_EDIT
-};
-
-enum SelectedEntityType {
-    SEL_NONE = 0,
-    SEL_WALL,
-    SEL_DOOR,
-    SEL_WINDOW,
-    SEL_FURNITURE
+    NhanPhong() : ma(0), noiDung(""), viTri() {}
+    NhanPhong(int giaTriMa, const std::string& chu, Diem2D p)
+        : ma(giaTriMa), noiDung(chu), viTri(p) {}
 };
 
 // ============================================================================
-// Global Application State (Snapshot-friendly for Undo/Redo)
+// Khung xen hinh & Che do cong cu
 // ============================================================================
-struct AppState {
-    std::vector<Wall> walls;
-    std::vector<Door> doors;
-    std::vector<WindowOpening> windows;
-    std::vector<Furniture> furnitures;
-    std::vector<RoomSeed> roomSeeds;
-    std::vector<RoomLabel> roomLabels;
+struct KhungXen {
+    bool dangBat;
+    int xMin;
+    int yMin;
+    int xMax;
+    int yMax;
 
-    ToolMode activeTool;
-    FurnitureType activeFurnitureType;
-    Color activeFillColor;
-
-    bool showGrid;
-    bool showDimensions;
-    bool snapEnabled;
-    int gridSize;
-
-    ClipWindow clipWindow;
-
-    SelectedEntityType selectedType;
-    int selectedId;
-    int nextEntityId;
-    int nextRoomNumber;
-
-    // Live interaction state (not necessarily persisted in Undo snapshots)
-    Point2D cursorCanvasPos;
-    Point2D cursorSnappedPos;
-    bool cursorInCanvas;
-    bool isDragging;
-    Point2D dragStartPos;
-    std::string statusMessage;
-
-    AppState()
-        : activeTool(TOOL_WALL),
-          activeFurnitureType(FURN_CLOSET),
-          activeFillColor(Colors::ROOM_CREAM),
-          showGrid(true),
-          showDimensions(false),
-          snapEnabled(true),
-          gridSize(DEFAULT_GRID_SIZE),
-          clipWindow(),
-          selectedType(SEL_NONE),
-          selectedId(-1),
-          nextEntityId(1),
-          nextRoomNumber(1),
-          cursorCanvasPos(0, 0),
-          cursorSnappedPos(0, 0),
-          cursorInCanvas(false),
-          isDragging(false),
-          dragStartPos(0, 0),
-          statusMessage("Ready") {}
+    KhungXen()
+        : dangBat(false),
+          xMin(150),
+          yMin(CHIEU_CAO_THANH_DUOI + 80),
+          xMax(CHIEU_RONG_CUA_SO - 150),
+          yMax(CHIEU_CAO_CUA_SO - CHIEU_CAO_THANH_TREN - 80) {}
 };
 
-} // namespace fp2d
+enum CheDoCongCu {
+    CC_CHON = 0,
+    CC_PHONG,
+    CC_TUONG,
+    CC_CUA_DI,
+    CC_CUA_SO,
+    CC_TU,
+    CC_TO_MAU,
+    CC_VE_KHUNG_XEN
+};
+
+enum LoaiDoiTuongChon {
+    CHON_KHONG = 0,
+    CHON_TUONG,
+    CHON_CUA_DI,
+    CHON_CUA_SO,
+    CHON_NOI_THAT
+};
+
+// ============================================================================
+// Trang thai toan cuc cua ung dung
+// ============================================================================
+struct TrangThaiUngDung {
+    std::vector<Tuong> dsTuong;
+    std::vector<CuaDi> dsCuaDi;
+    std::vector<CuaSo> dsCuaSo;
+    std::vector<NoiThat> dsNoiThat;
+    std::vector<HatGiongPhong> dsHatGiongPhong;
+    std::vector<NhanPhong> dsNhanPhong;
+
+    CheDoCongCu congCuHienTai;
+    LoaiNoiThat loaiNoiThatHienTai;
+    MauSac mauToHienTai;
+
+    bool hienLuoi;
+    bool hienKichThuoc;
+    bool batDinhLuoi;
+    int buocLuoi;
+
+    KhungXen khungXen;
+
+    LoaiDoiTuongChon loaiDangChon;
+    int maDangChon;
+    int maTiepTheo;
+    int soPhongTiepTheo;
+
+    // Trang thai tuong tac truc tiep
+    Diem2D viTriChuotBangVe;
+    Diem2D viTriChuotBatLuoi;
+    bool chuotTrongBangVe;
+    bool dangKeo;
+    Diem2D diemBatDauKeo;
+    std::string thongBaoTrangThai;
+
+    TrangThaiUngDung()
+        : congCuHienTai(CC_TUONG),
+          loaiNoiThatHienTai(NT_TU),
+          mauToHienTai(BangMau::PHONG_VANG_KEM),
+          hienLuoi(true),
+          hienKichThuoc(false),
+          batDinhLuoi(true),
+          buocLuoi(KICH_THUOC_LUOI_MAC_DINH),
+          khungXen(),
+          loaiDangChon(CHON_KHONG),
+          maDangChon(-1),
+          maTiepTheo(1),
+          soPhongTiepTheo(1),
+          viTriChuotBangVe(0, 0),
+          viTriChuotBatLuoi(0, 0),
+          chuotTrongBangVe(false),
+          dangKeo(false),
+          diemBatDauKeo(0, 0),
+          thongBaoTrangThai("San sang") {}
+};
+
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_TYPES_H

@@ -3,184 +3,181 @@
 #include <GL/glut.h>
 #include <cstdio>
 
-namespace fp2d {
+namespace mb2d {
 
 namespace {
-    const Color UI_BAR_BG      ( 15,  23,  42); // Slate 900
-    const Color UI_BAR_BORDER  ( 51,  65,  85); // Slate 700
-    const Color UI_BTN_NORMAL  ( 30,  41,  59); // Slate 800
-    const Color UI_BTN_HOVER   ( 51,  65,  85); // Slate 700
-    const Color UI_BTN_BORDER  ( 71,  85, 105); // Slate 600
-    const Color UI_TEXT_LIGHT  (241, 245, 249); // Slate 100
-    const Color UI_TEXT_MUTED  (148, 163, 184); // Slate 400
-    const Color UI_ACCENT_BLUE ( 37,  99, 235);
-    const Color UI_ACCENT_GREEN( 16, 185, 129);
-    const Color UI_ACCENT_RED  (220,  38,  38);
-    const Color UI_ACCENT_AMBER(217, 119,   6);
+    const MauSac GD_NEN_THANH    ( 15,  23,  42);
+    const MauSac GD_VIEN_THANH   ( 51,  65,  85);
+    const MauSac GD_NUT_THUONG   ( 30,  41,  59);
+    const MauSac GD_NUT_DI_CHUOT ( 51,  65,  85);
+    const MauSac GD_VIEN_NUT     ( 71,  85, 105);
+    const MauSac GD_CHU_SANG     (241, 245, 249);
+    const MauSac GD_CHU_MO       (148, 163, 184);
+    const MauSac GD_NHAN_XANH    ( 37,  99, 235);
+    const MauSac GD_NHAN_LUC     ( 16, 185, 129);
+    const MauSac GD_NHAN_DO      (220,  38,  38);
+    const MauSac GD_NHAN_VANG    (217, 119,   6);
 
-    void setGLColor(const Color& c) {
-        glColor3ub(c.r, c.g, c.b);
+    void datMauGL(const MauSac& mau) {
+        glColor3ub(mau.r, mau.g, mau.b);
     }
 
-    int measureTextWidth(const std::string& text, void* font) {
-        int width = 0;
-        for (size_t i = 0; i < text.size(); ++i) {
-            width += glutBitmapWidth(font, static_cast<unsigned char>(text[i]));
+    int doChieuRongChu(const std::string& chu, void* phongChu) {
+        int rong = 0;
+        for (size_t i = 0; i < chu.size(); ++i) {
+            rong += glutBitmapWidth(phongChu, static_cast<unsigned char>(chu[i]));
         }
-        return width;
+        return rong;
     }
 }
 
-bool isPointInRect(int px, int py, const Rect& rect) {
-    return px >= rect.x && px <= (rect.x + rect.w) &&
-           py >= rect.y && py <= (rect.y + rect.h);
+bool diemNamTrongHCN(int px, int py, const HinhChuNhat& hcn) {
+    return px >= hcn.x && px <= (hcn.x + hcn.rong) &&
+           py >= hcn.y && py <= (hcn.y + hcn.cao);
 }
 
-void drawText(float x, float y, const std::string& text, const Color& color, void* font) {
-    void* activeFont = (font != NULL) ? font : GLUT_BITMAP_HELVETICA_12;
-    setGLColor(color);
+void veChu(float x, float y, const std::string& chu, const MauSac& mau, void* phongChu) {
+    void* phongDangDung = (phongChu != NULL) ? phongChu : GLUT_BITMAP_HELVETICA_12;
+    datMauGL(mau);
     glRasterPos2f(x, y);
-    for (size_t i = 0; i < text.size(); ++i) {
-        glutBitmapCharacter(activeFont, static_cast<unsigned char>(text[i]));
+    for (size_t i = 0; i < chu.size(); ++i) {
+        glutBitmapCharacter(phongDangDung, static_cast<unsigned char>(chu[i]));
     }
 }
 
-void drawRectFilledGL(const Rect& rect, const Color& color) {
-    setGLColor(color);
+void veHCNToMauGL(const HinhChuNhat& hcn, const MauSac& mau) {
+    datMauGL(mau);
     glBegin(GL_QUADS);
-        glVertex2i(rect.x, rect.y);
-        glVertex2i(rect.x + rect.w, rect.y);
-        glVertex2i(rect.x + rect.w, rect.y + rect.h);
-        glVertex2i(rect.x, rect.y + rect.h);
+        glVertex2i(hcn.x, hcn.y);
+        glVertex2i(hcn.x + hcn.rong, hcn.y);
+        glVertex2i(hcn.x + hcn.rong, hcn.y + hcn.cao);
+        glVertex2i(hcn.x, hcn.y + hcn.cao);
     glEnd();
 }
 
-void drawRectBorderGL(const Rect& rect, const Color& color, float lineWidth) {
-    setGLColor(color);
-    glLineWidth(lineWidth);
+void veVienHCNGL(const HinhChuNhat& hcn, const MauSac& mau, float doDayVien) {
+    datMauGL(mau);
+    glLineWidth(doDayVien);
     glBegin(GL_LINE_LOOP);
-        glVertex2i(rect.x, rect.y);
-        glVertex2i(rect.x + rect.w, rect.y);
-        glVertex2i(rect.x + rect.w, rect.y + rect.h);
-        glVertex2i(rect.x, rect.y + rect.h);
+        glVertex2i(hcn.x, hcn.y);
+        glVertex2i(hcn.x + hcn.rong, hcn.y);
+        glVertex2i(hcn.x + hcn.rong, hcn.y + hcn.cao);
+        glVertex2i(hcn.x, hcn.y + hcn.cao);
     glEnd();
     glLineWidth(1.0f);
 }
 
-void drawButton(const UIButton& btn, bool isActive, bool isHovered) {
-    Color bg = UI_BTN_NORMAL;
-    Color border = UI_BTN_BORDER;
+void veNutBam(const NutBam& nut, bool dangBat, bool dangDiChuot) {
+    MauSac nen = GD_NUT_THUONG;
+    MauSac vien = GD_VIEN_NUT;
 
-    if (isActive) {
-        bg = btn.accentColor;
-        border = UI_TEXT_LIGHT;
-    } else if (isHovered) {
-        bg = UI_BTN_HOVER;
-        border = btn.accentColor;
+    if (dangBat) {
+        nen = nut.mauNhan;
+        vien = GD_CHU_SANG;
+    } else if (dangDiChuot) {
+        nen = GD_NUT_DI_CHUOT;
+        vien = nut.mauNhan;
     }
 
-    drawRectFilledGL(btn.bounds, bg);
-    drawRectBorderGL(btn.bounds, border, isActive ? 2.0f : 1.0f);
+    veHCNToMauGL(nut.khung, nen);
+    veVienHCNGL(nut.khung, vien, dangBat ? 2.0f : 1.0f);
 
-    // Subtle top highlight bar for active buttons
-    if (isActive) {
-        Rect topAccent(btn.bounds.x + 2, btn.bounds.y + btn.bounds.h - 4, btn.bounds.w - 4, 3);
-        drawRectFilledGL(topAccent, UI_TEXT_LIGHT);
+    if (dangBat) {
+        HinhChuNhat thanhNhan(nut.khung.x + 2, nut.khung.y + nut.khung.cao - 4, nut.khung.rong - 4, 3);
+        veHCNToMauGL(thanhNhan, GD_CHU_SANG);
     }
 
-    void* font = GLUT_BITMAP_HELVETICA_12;
-    int textW = measureTextWidth(btn.label, font);
-    float textX = static_cast<float>(btn.bounds.x + (btn.bounds.w - textW) / 2);
-    float textY = static_cast<float>(btn.bounds.y + (btn.bounds.h - 10) / 2);
-    drawText(textX, textY, btn.label, UI_TEXT_LIGHT, font);
+    void* phongChu = GLUT_BITMAP_HELVETICA_12;
+    int rongChu = doChieuRongChu(nut.nhan, phongChu);
+    float chuX = static_cast<float>(nut.khung.x + (nut.khung.rong - rongChu) / 2);
+    float chuY = static_cast<float>(nut.khung.y + (nut.khung.cao - 10) / 2);
+    veChu(chuX, chuY, nut.nhan, GD_CHU_SANG, phongChu);
 }
 
-UIManager::UIManager()
-    : m_testPanelOpen(false), m_hasReport(false), m_hoveredId(BTN_NONE), m_hoveredSwatchIndex(-1) {
-    layout(WINDOW_WIDTH, WINDOW_HEIGHT);
+QuanLyGiaoDien::QuanLyGiaoDien()
+    : m_moBangKiemThu(false), m_coBaoCao(false), m_maNutDiChuot(NUT_KHONG), m_chiSoOMauDiChuot(-1) {
+    boTri(CHIEU_RONG_CUA_SO, CHIEU_CAO_CUA_SO);
 }
 
-void UIManager::layout(int windowWidth, int windowHeight) {
-    m_topButtons.clear();
-    m_bottomButtons.clear();
-    m_testPanelButtons.clear();
-    m_paletteSwatches.clear();
+void QuanLyGiaoDien::boTri(int rongCuaSo, int caoCuaSo) {
+    m_dsNutTren.clear();
+    m_dsNutDuoi.clear();
+    m_dsNutBangKiemThu.clear();
+    m_dsOMau.clear();
 
-    // --- Topbar Layout: y in [windowHeight - TOPBAR_HEIGHT, windowHeight] ---
-    int topY = windowHeight - TOPBAR_HEIGHT + 10;
-    int topBtnH = TOPBAR_HEIGHT - 20; // 32px
-    int topBtnW = 60;
-    int gap = 6;
+    // --- Thanh tren ---
+    int trenY = caoCuaSo - CHIEU_CAO_THANH_TREN + 10;
+    int caoNutTren = CHIEU_CAO_THANH_TREN - 20;
+    int rongNutTren = 60;
+    int khoangCach = 6;
 
-    int startX = 160;
-    m_topButtons.push_back(UIButton(BTN_UNDO,  "Undo",  Rect(startX + (topBtnW + gap) * 0, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
-    m_topButtons.push_back(UIButton(BTN_REDO,  "Redo",  Rect(startX + (topBtnW + gap) * 1, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
-    m_topButtons.push_back(UIButton(BTN_GRID,  "Grid",  Rect(startX + (topBtnW + gap) * 2, topY, topBtnW, topBtnH), true,  UI_ACCENT_GREEN));
-    m_topButtons.push_back(UIButton(BTN_CLIP,  "Clip",  Rect(startX + (topBtnW + gap) * 3, topY, topBtnW, topBtnH), true,  UI_ACCENT_AMBER));
-    m_topButtons.push_back(UIButton(BTN_SAVE,  "Save",  Rect(startX + (topBtnW + gap) * 4, topY, topBtnW, topBtnH), false, UI_ACCENT_GREEN));
-    m_topButtons.push_back(UIButton(BTN_LOAD,  "Load",  Rect(startX + (topBtnW + gap) * 5, topY, topBtnW, topBtnH), false, UI_ACCENT_BLUE));
-    m_topButtons.push_back(UIButton(BTN_TESTS, "Tests", Rect(startX + (topBtnW + gap) * 6, topY, topBtnW, topBtnH), true,  Color(124, 58, 237)));
-    m_topButtons.push_back(UIButton(BTN_RESET, "Reset", Rect(startX + (topBtnW + gap) * 7, topY, topBtnW, topBtnH), false, UI_ACCENT_RED));
+    int batDauX = 160;
+    m_dsNutTren.push_back(NutBam(NUT_HOAN_TAC, "Undo",  HinhChuNhat(batDauX + (rongNutTren + khoangCach) * 0, trenY, rongNutTren, caoNutTren), false, GD_NHAN_XANH));
+    m_dsNutTren.push_back(NutBam(NUT_LAM_LAI,  "Redo",  HinhChuNhat(batDauX + (rongNutTren + khoangCach) * 1, trenY, rongNutTren, caoNutTren), false, GD_NHAN_XANH));
+    m_dsNutTren.push_back(NutBam(NUT_LUOI,     "Grid",  HinhChuNhat(batDauX + (rongNutTren + khoangCach) * 2, trenY, rongNutTren, caoNutTren), true,  GD_NHAN_LUC));
+    m_dsNutTren.push_back(NutBam(NUT_XEN,      "Clip",  HinhChuNhat(batDauX + (rongNutTren + khoangCach) * 3, trenY, rongNutTren, caoNutTren), true,  GD_NHAN_VANG));
+    m_dsNutTren.push_back(NutBam(NUT_LUU,      "Save",  HinhChuNhat(batDauX + (rongNutTren + khoangCach) * 4, trenY, rongNutTren, caoNutTren), false, GD_NHAN_LUC));
+    m_dsNutTren.push_back(NutBam(NUT_TAI,      "Load",  HinhChuNhat(batDauX + (rongNutTren + khoangCach) * 5, trenY, rongNutTren, caoNutTren), false, GD_NHAN_XANH));
+    m_dsNutTren.push_back(NutBam(NUT_KIEM_THU, "Tests", HinhChuNhat(batDauX + (rongNutTren + khoangCach) * 6, trenY, rongNutTren, caoNutTren), true,  MauSac(124, 58, 237)));
+    m_dsNutTren.push_back(NutBam(NUT_DAT_LAI,  "Reset", HinhChuNhat(batDauX + (rongNutTren + khoangCach) * 7, trenY, rongNutTren, caoNutTren), false, GD_NHAN_DO));
 
-    // --- Built-in Test Runner Panel Layout (right side overlay inside Canvas) ---
-    int panelW = 440;
-    int panelH = 540;
-    int panelX = windowWidth - panelW - 16;
-    int panelY = windowHeight - TOPBAR_HEIGHT - panelH - 12;
-    if (panelY < BOTTOMBAR_HEIGHT + 30) {
-        panelY = BOTTOMBAR_HEIGHT + 30;
-        panelH = windowHeight - TOPBAR_HEIGHT - panelY - 12;
+    // --- Bang kiem thu tich hop ---
+    int rongBang = 440;
+    int caoBang = 540;
+    int bangX = rongCuaSo - rongBang - 16;
+    int bangY = caoCuaSo - CHIEU_CAO_THANH_TREN - caoBang - 12;
+    if (bangY < CHIEU_CAO_THANH_DUOI + 30) {
+        bangY = CHIEU_CAO_THANH_DUOI + 30;
+        caoBang = caoCuaSo - CHIEU_CAO_THANH_TREN - bangY - 12;
     }
-    m_testPanelRect = Rect(panelX, panelY, panelW, panelH);
+    m_khungBangKiemThu = HinhChuNhat(bangX, bangY, rongBang, caoBang);
 
-    // Close button [X] top-right of panel
-    m_testPanelButtons.push_back(UIButton(BTN_TEST_CLOSE, "X",
-        Rect(panelX + panelW - 34, panelY + panelH - 32, 24, 24), false, UI_ACCENT_RED));
+    m_dsNutBangKiemThu.push_back(NutBam(NUT_KT_DONG, "X",
+        HinhChuNhat(bangX + rongBang - 34, bangY + caoBang - 32, 24, 24), false, GD_NHAN_DO));
 
-    // 4 test option buttons in a row below header
-    int tbY = panelY + panelH - 74;
-    int tbH = 30;
-    int tbGap = 8;
-    int tbW = (panelW - 24 - 3 * tbGap) / 4; // 98px each
-    int tbX = panelX + 12;
-    m_testPanelButtons.push_back(UIButton(BTN_TEST_TRANSFORM, "Transform", Rect(tbX + (tbW + tbGap) * 0, tbY, tbW, tbH), false, UI_ACCENT_BLUE));
-    m_testPanelButtons.push_back(UIButton(BTN_TEST_CLIP_IO,   "Clip & IO", Rect(tbX + (tbW + tbGap) * 1, tbY, tbW, tbH), false, UI_ACCENT_AMBER));
-    m_testPanelButtons.push_back(UIButton(BTN_TEST_QA_ALL,    "QA All",    Rect(tbX + (tbW + tbGap) * 2, tbY, tbW, tbH), false, UI_ACCENT_GREEN));
-    m_testPanelButtons.push_back(UIButton(BTN_TEST_RUN_ALL,   "Run All",   Rect(tbX + (tbW + tbGap) * 3, tbY, tbW, tbH), false, Color(124, 58, 237)));
+    int nutBangY = bangY + caoBang - 74;
+    int caoNutBang = 30;
+    int cachNutBang = 8;
+    int rongNutBang = (rongBang - 24 - 3 * cachNutBang) / 4;
+    int nutBangX = bangX + 12;
+    m_dsNutBangKiemThu.push_back(NutBam(NUT_KT_BIEN_DOI, "Transform", HinhChuNhat(nutBangX + (rongNutBang + cachNutBang) * 0, nutBangY, rongNutBang, caoNutBang), false, GD_NHAN_XANH));
+    m_dsNutBangKiemThu.push_back(NutBam(NUT_KT_XEN_TEP,  "Clip & IO", HinhChuNhat(nutBangX + (rongNutBang + cachNutBang) * 1, nutBangY, rongNutBang, caoNutBang), false, GD_NHAN_VANG));
+    m_dsNutBangKiemThu.push_back(NutBam(NUT_KT_TONG_HOP, "QA All",    HinhChuNhat(nutBangX + (rongNutBang + cachNutBang) * 2, nutBangY, rongNutBang, caoNutBang), false, GD_NHAN_LUC));
+    m_dsNutBangKiemThu.push_back(NutBam(NUT_KT_TAT_CA,   "Run All",   HinhChuNhat(nutBangX + (rongNutBang + cachNutBang) * 3, nutBangY, rongNutBang, caoNutBang), false, MauSac(124, 58, 237)));
 
-    // --- Bottom Toolbar Layout: y in [0, BOTTOMBAR_HEIGHT] ---
-    int botY = 12;
-    int botBtnH = BOTTOMBAR_HEIGHT - 24; // 40px
-    int botBtnW = 88;
-    int botGap = 8;
-    int botStartX = 20;
+    // --- Thanh duoi ---
+    int duoiY = 12;
+    int caoNutDuoi = CHIEU_CAO_THANH_DUOI - 24;
+    int rongNutDuoi = 88;
+    int cachDuoi = 8;
+    int batDauDuoiX = 20;
 
-    m_bottomButtons.push_back(UIButton(BTN_ROOM,      "Room",        Rect(botStartX + (botBtnW + botGap) * 0, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
-    m_bottomButtons.push_back(UIButton(BTN_WALL,      "Draw wall",   Rect(botStartX + (botBtnW + botGap) * 1, botY, botBtnW, botBtnH), true, UI_ACCENT_BLUE));
-    m_bottomButtons.push_back(UIButton(BTN_DOOR,      "Door",        Rect(botStartX + (botBtnW + botGap) * 2, botY, botBtnW, botBtnH), true, Colors::DOOR_ORANGE));
-    m_bottomButtons.push_back(UIButton(BTN_WINDOW,    "Window",      Rect(botStartX + (botBtnW + botGap) * 3, botY, botBtnW, botBtnH), true, Colors::WINDOW_BLUE));
-    m_bottomButtons.push_back(UIButton(BTN_CLOSET,    "Closet",      Rect(botStartX + (botBtnW + botGap) * 4, botY, botBtnW, botBtnH), true, Colors::FURNITURE));
-    m_bottomButtons.push_back(UIButton(BTN_DIMENSION, "Dimension",   Rect(botStartX + (botBtnW + botGap) * 5, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
-    m_bottomButtons.push_back(UIButton(BTN_FILL,      "Fill",        Rect(botStartX + (botBtnW + botGap) * 6, botY, botBtnW, botBtnH), true, UI_ACCENT_AMBER));
-    m_bottomButtons.push_back(UIButton(BTN_SELECT,    "Select wall", Rect(botStartX + (botBtnW + botGap) * 7, botY, botBtnW, botBtnH), true, UI_ACCENT_GREEN));
+    m_dsNutDuoi.push_back(NutBam(NUT_PHONG,      "Room",        HinhChuNhat(batDauDuoiX + (rongNutDuoi + cachDuoi) * 0, duoiY, rongNutDuoi, caoNutDuoi), true, GD_NHAN_XANH));
+    m_dsNutDuoi.push_back(NutBam(NUT_TUONG,      "Draw wall",   HinhChuNhat(batDauDuoiX + (rongNutDuoi + cachDuoi) * 1, duoiY, rongNutDuoi, caoNutDuoi), true, GD_NHAN_XANH));
+    m_dsNutDuoi.push_back(NutBam(NUT_CUA_DI,     "Door",        HinhChuNhat(batDauDuoiX + (rongNutDuoi + cachDuoi) * 2, duoiY, rongNutDuoi, caoNutDuoi), true, BangMau::CUA_DI_CAM));
+    m_dsNutDuoi.push_back(NutBam(NUT_CUA_SO,     "Window",      HinhChuNhat(batDauDuoiX + (rongNutDuoi + cachDuoi) * 3, duoiY, rongNutDuoi, caoNutDuoi), true, BangMau::CUA_SO_XANH));
+    m_dsNutDuoi.push_back(NutBam(NUT_TU,         "Closet",      HinhChuNhat(batDauDuoiX + (rongNutDuoi + cachDuoi) * 4, duoiY, rongNutDuoi, caoNutDuoi), true, BangMau::NOI_THAT));
+    m_dsNutDuoi.push_back(NutBam(NUT_KICH_THUOC, "Dimension",   HinhChuNhat(batDauDuoiX + (rongNutDuoi + cachDuoi) * 5, duoiY, rongNutDuoi, caoNutDuoi), true, GD_NHAN_LUC));
+    m_dsNutDuoi.push_back(NutBam(NUT_TO_MAU,     "Fill",        HinhChuNhat(batDauDuoiX + (rongNutDuoi + cachDuoi) * 6, duoiY, rongNutDuoi, caoNutDuoi), true, GD_NHAN_VANG));
+    m_dsNutDuoi.push_back(NutBam(NUT_CHON,       "Select wall", HinhChuNhat(batDauDuoiX + (rongNutDuoi + cachDuoi) * 7, duoiY, rongNutDuoi, caoNutDuoi), true, GD_NHAN_LUC));
 
-    // --- Pastel Color Palette on right side of Bottom Toolbar (6 room colors) ---
-    int swatchSize = 28;
-    int swatchGap  = 8;
-    int numSwatches = 6;
-    int paletteW = numSwatches * swatchSize + (numSwatches - 1) * swatchGap;
-    int palStartX = windowWidth - paletteW - 20;
-    int palY = (BOTTOMBAR_HEIGHT - swatchSize) / 2;
+    // --- Bang 6 mau pastel ben phai thanh duoi ---
+    int coOMau = 28;
+    int cachOMau = 8;
+    int soOMau = 6;
+    int rongBangMau = soOMau * coOMau + (soOMau - 1) * cachOMau;
+    int batDauMauX = rongCuaSo - rongBangMau - 20;
+    int mauY = (CHIEU_CAO_THANH_DUOI - coOMau) / 2;
 
-    const Color palColors[6] = {
-        Colors::ROOM_BLUE,
-        Colors::ROOM_CREAM,
-        Colors::ROOM_GREEN,
-        Colors::ROOM_PINK,
-        Colors::ROOM_PURPLE,
-        Colors::ROOM_GRAY
+    const MauSac dsMau[6] = {
+        BangMau::PHONG_XANH_DUONG,
+        BangMau::PHONG_VANG_KEM,
+        BangMau::PHONG_XANH_LA,
+        BangMau::PHONG_HONG,
+        BangMau::PHONG_TIM,
+        BangMau::PHONG_XAM
     };
-    const char* palNames[6] = {
+    const char* dsTenMau[6] = {
         "Living (Blue)",
         "Bedroom (Cream)",
         "Kitchen (Green)",
@@ -188,393 +185,382 @@ void UIManager::layout(int windowWidth, int windowHeight) {
         "Study (Purple)",
         "Balcony (Gray)"
     };
-    for (int i = 0; i < numSwatches; ++i) {
-        Rect r(palStartX + i * (swatchSize + swatchGap), palY, swatchSize, swatchSize);
-        m_paletteSwatches.push_back(ColorSwatch(palColors[i], palNames[i], r));
+    for (int i = 0; i < soOMau; ++i) {
+        HinhChuNhat khungO(batDauMauX + i * (coOMau + cachOMau), mauY, coOMau, coOMau);
+        m_dsOMau.push_back(OMau(dsMau[i], dsTenMau[i], khungO));
     }
 }
 
-bool UIManager::isButtonActive(const UIButton& btn, const AppState& state) const {
-    switch (btn.id) {
-        case BTN_GRID:      return state.showGrid;
-        case BTN_CLIP:      return state.clipWindow.enabled;
-        case BTN_TESTS:     return m_testPanelOpen;
-        case BTN_DIMENSION: return state.showDimensions;
-        case BTN_ROOM:      return state.activeTool == TOOL_ROOM;
-        case BTN_WALL:      return state.activeTool == TOOL_WALL;
-        case BTN_DOOR:      return state.activeTool == TOOL_DOOR;
-        case BTN_WINDOW:    return state.activeTool == TOOL_WINDOW;
-        case BTN_CLOSET:    return state.activeTool == TOOL_CLOSET;
-        case BTN_FILL:      return state.activeTool == TOOL_FILL;
-        case BTN_SELECT:    return state.activeTool == TOOL_SELECT;
-        default:            return false;
+bool QuanLyGiaoDien::kiemTraNutDangBat(const NutBam& nut, const TrangThaiUngDung& trangThai) const {
+    switch (nut.ma) {
+        case NUT_LUOI:       return trangThai.hienLuoi;
+        case NUT_XEN:        return trangThai.khungXen.dangBat;
+        case NUT_KIEM_THU:   return m_moBangKiemThu;
+        case NUT_KICH_THUOC: return trangThai.hienKichThuoc;
+        case NUT_PHONG:      return trangThai.congCuHienTai == CC_PHONG;
+        case NUT_TUONG:      return trangThai.congCuHienTai == CC_TUONG;
+        case NUT_CUA_DI:     return trangThai.congCuHienTai == CC_CUA_DI;
+        case NUT_CUA_SO:     return trangThai.congCuHienTai == CC_CUA_SO;
+        case NUT_TU:         return trangThai.congCuHienTai == CC_TU;
+        case NUT_TO_MAU:     return trangThai.congCuHienTai == CC_TO_MAU;
+        case NUT_CHON:       return trangThai.congCuHienTai == CC_CHON;
+        default:             return false;
     }
 }
 
-std::string UIManager::getToolName(ToolMode tool) const {
-    switch (tool) {
-        case TOOL_SELECT:    return "Select";
-        case TOOL_ROOM:      return "Room";
-        case TOOL_WALL:      return "Wall";
-        case TOOL_DOOR:      return "Door";
-        case TOOL_WINDOW:    return "Window";
-        case TOOL_CLOSET:    return "Closet";
-        case TOOL_FILL:      return "Fill";
-        case TOOL_CLIP_EDIT: return "Clip Window";
-        default:             return "Unknown";
+std::string QuanLyGiaoDien::layTenCongCu(CheDoCongCu congCu) const {
+    switch (congCu) {
+        case CC_CHON:         return "Select";
+        case CC_PHONG:        return "Room";
+        case CC_TUONG:        return "Wall";
+        case CC_CUA_DI:       return "Door";
+        case CC_CUA_SO:       return "Window";
+        case CC_TU:           return "Closet";
+        case CC_TO_MAU:       return "Fill";
+        case CC_VE_KHUNG_XEN: return "Clip Window";
+        default:              return "Unknown";
     }
 }
 
-std::string UIManager::getFurnitureName(FurnitureType type) const {
-    switch (type) {
-        case FURN_CLOSET:        return "Closet";
-        case FURN_ROUND_TABLE:   return "Round Table";
-        case FURN_ELLIPSE_TABLE: return "Oval Table";
-        case FURN_SINK:          return "Sink";
-        default:                 return "Furniture";
+std::string QuanLyGiaoDien::layTenNoiThat(LoaiNoiThat loai) const {
+    switch (loai) {
+        case NT_TU:          return "Closet";
+        case NT_BAN_TRON:    return "Round Table";
+        case NT_BAN_BAU_DUC: return "Oval Table";
+        case NT_BON_RUA:     return "Sink";
+        default:             return "Furniture";
     }
 }
 
-std::string UIManager::getShortcutHint(const AppState& state) const {
-    if (state.selectedType != SEL_NONE) {
+std::string QuanLyGiaoDien::layGoiYPhimTat(const TrangThaiUngDung& trangThai) const {
+    if (trangThai.loaiDangChon != CHON_KHONG) {
         return "Drag/Arrows: Move | Q/E: Rotate | +/-: Scale | F: Flip | Del: Delete | Z/Y: Undo/Redo";
     }
-    switch (state.activeTool) {
-        case TOOL_ROOM:      return "Drag to draw 4-wall room | D: Dimension | M: Sample | Z/Y: Undo/Redo";
-        case TOOL_WALL:      return "Drag or click 2 points to draw wall | Right-click: Cancel | G: Grid | S: Snap";
-        case TOOL_DOOR:      return "Click near a wall to snap Door + Midpoint arc | Select + F to flip swing";
-        case TOOL_WINDOW:    return "Click near a wall to snap Blue Window | D: Dimension | C: Clip";
-        case TOOL_CLOSET:    return "Click to place | Tab/Right-click: Closet / Round Table / Oval Table";
-        case TOOL_FILL:      return "Pick a pastel color on Palette, then click inside a closed room (Flood Fill BFS)";
-        case TOOL_SELECT:    return "Click any Wall/Door/Window/Furniture to select & transform (Q/E, +/-, F, Del)";
-        case TOOL_CLIP_EDIT: return "Drag rectangle for Clipping Window | H: Toggle Ghost | C: Clip OFF";
-        default:             return "1-7: Tools | G: Grid | C: Clip | D: Dimension | M: Sample | P: Save | L: Load";
+    switch (trangThai.congCuHienTai) {
+        case CC_PHONG:        return "Drag to draw 4-wall room | D: Dimension | M: Sample | Z/Y: Undo/Redo";
+        case CC_TUONG:        return "Drag or click 2 points to draw wall | Right-click: Cancel | G: Grid | S: Snap";
+        case CC_CUA_DI:       return "Click near a wall to snap Door + Midpoint arc | Select + F to flip swing";
+        case CC_CUA_SO:       return "Click near a wall to snap Blue Window | D: Dimension | C: Clip";
+        case CC_TU:           return "Click to place | Tab/Right-click: Closet / Round Table / Oval Table";
+        case CC_TO_MAU:       return "Pick a pastel color on Palette, then click inside a closed room (Flood Fill BFS)";
+        case CC_CHON:         return "Click any Wall/Door/Window/Furniture to select & transform (Q/E, +/-, F, Del)";
+        case CC_VE_KHUNG_XEN: return "Drag rectangle for Clipping Window | H: Toggle Ghost | C: Clip OFF";
+        default:              return "1-7: Tools | G: Grid | C: Clip | D: Dimension | M: Sample | P: Save | L: Load";
     }
 }
 
-void UIManager::render(const AppState& state, int windowWidth, int windowHeight) const {
-    // Topbar background & bottom border
-    Rect topBar(0, windowHeight - TOPBAR_HEIGHT, windowWidth, TOPBAR_HEIGHT);
-    drawRectFilledGL(topBar, UI_BAR_BG);
-    drawRectBorderGL(Rect(0, windowHeight - TOPBAR_HEIGHT, windowWidth, 1), UI_BAR_BORDER);
+void QuanLyGiaoDien::hienThi(const TrangThaiUngDung& trangThai, int rongCuaSo, int caoCuaSo) const {
+    // Thanh tren
+    HinhChuNhat thanhTren(0, caoCuaSo - CHIEU_CAO_THANH_TREN, rongCuaSo, CHIEU_CAO_THANH_TREN);
+    veHCNToMauGL(thanhTren, GD_NEN_THANH);
+    veVienHCNGL(HinhChuNhat(0, caoCuaSo - CHIEU_CAO_THANH_TREN, rongCuaSo, 1), GD_VIEN_THANH);
 
-    // App Title on left of Topbar
-    drawText(18.0f, static_cast<float>(windowHeight - TOPBAR_HEIGHT + 21),
-             "FloorPlan 2D", UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_18);
+    veChu(18.0f, static_cast<float>(caoCuaSo - CHIEU_CAO_THANH_TREN + 21),
+          "FloorPlan 2D", GD_CHU_SANG, GLUT_BITMAP_HELVETICA_18);
 
-    // Render Topbar buttons
-    for (size_t i = 0; i < m_topButtons.size(); ++i) {
-        const UIButton& btn = m_topButtons[i];
-        drawButton(btn, isButtonActive(btn, state), btn.id == m_hoveredId);
+    for (size_t i = 0; i < m_dsNutTren.size(); ++i) {
+        const NutBam& nut = m_dsNutTren[i];
+        veNutBam(nut, kiemTraNutDangBat(nut, trangThai), nut.ma == m_maNutDiChuot);
     }
 
-    // Live coordinates & status on right side of Topbar
-    char hudBuf[200];
-    std::string toolLabel = getToolName(state.activeTool);
-    if (state.activeTool == TOOL_CLOSET) {
-        toolLabel += " (" + getFurnitureName(state.activeFurnitureType) + ", Tab)";
+    // HUD toa do ben phai thanh tren
+    char boDemHUD[200];
+    std::string tenCongCu = layTenCongCu(trangThai.congCuHienTai);
+    if (trangThai.congCuHienTai == CC_TU) {
+        tenCongCu += " (" + layTenNoiThat(trangThai.loaiNoiThatHienTai) + ", Tab)";
     }
-    if (state.cursorInCanvas) {
-        std::snprintf(hudBuf, sizeof(hudBuf),
+    if (trangThai.chuotTrongBangVe) {
+        std::snprintf(boDemHUD, sizeof(boDemHUD),
                       "Tool: %s | Pos: (%d,%d) | Snap: (%d,%d)",
-                      toolLabel.c_str(),
-                      static_cast<int>(state.cursorCanvasPos.x),
-                      static_cast<int>(state.cursorCanvasPos.y),
-                      static_cast<int>(state.cursorSnappedPos.x),
-                      static_cast<int>(state.cursorSnappedPos.y));
+                      tenCongCu.c_str(),
+                      static_cast<int>(trangThai.viTriChuotBangVe.x),
+                      static_cast<int>(trangThai.viTriChuotBangVe.y),
+                      static_cast<int>(trangThai.viTriChuotBatLuoi.x),
+                      static_cast<int>(trangThai.viTriChuotBatLuoi.y));
     } else {
-        std::snprintf(hudBuf, sizeof(hudBuf),
+        std::snprintf(boDemHUD, sizeof(boDemHUD),
                       "Tool: %s | %s",
-                      toolLabel.c_str(),
-                      state.statusMessage.c_str());
+                      tenCongCu.c_str(),
+                      trangThai.thongBaoTrangThai.c_str());
     }
-    int hudW = measureTextWidth(hudBuf, GLUT_BITMAP_HELVETICA_12);
-    float hudX = static_cast<float>(windowWidth - hudW - 16);
-    if (hudX < 706.0f) {
-        hudX = 706.0f;
+    int rongHUD = doChieuRongChu(boDemHUD, GLUT_BITMAP_HELVETICA_12);
+    float viTriHUDX = static_cast<float>(rongCuaSo - rongHUD - 16);
+    if (viTriHUDX < 706.0f) {
+        viTriHUDX = 706.0f;
     }
-    drawText(hudX, static_cast<float>(windowHeight - TOPBAR_HEIGHT + 21),
-             hudBuf, UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_12);
+    veChu(viTriHUDX, static_cast<float>(caoCuaSo - CHIEU_CAO_THANH_TREN + 21),
+          boDemHUD, GD_CHU_MO, GLUT_BITMAP_HELVETICA_12);
 
-    // Slim Status Bar right above Bottom Toolbar
-    Rect statusBar(0, BOTTOMBAR_HEIGHT, windowWidth, 22);
-    drawRectFilledGL(statusBar, Color(241, 245, 249));
-    drawRectBorderGL(Rect(0, BOTTOMBAR_HEIGHT + 21, windowWidth, 1), Color(203, 213, 225));
-    drawText(14.0f, static_cast<float>(BOTTOMBAR_HEIGHT + 6),
-             state.statusMessage, Colors::BLACK, GLUT_BITMAP_HELVETICA_10);
+    // Thanh trang thai phia tren thanh duoi
+    HinhChuNhat thanhTrangThai(0, CHIEU_CAO_THANH_DUOI, rongCuaSo, 22);
+    veHCNToMauGL(thanhTrangThai, MauSac(241, 245, 249));
+    veVienHCNGL(HinhChuNhat(0, CHIEU_CAO_THANH_DUOI + 21, rongCuaSo, 1), MauSac(203, 213, 225));
+    veChu(14.0f, static_cast<float>(CHIEU_CAO_THANH_DUOI + 6),
+          trangThai.thongBaoTrangThai, BangMau::DEN, GLUT_BITMAP_HELVETICA_10);
 
-    std::string hint = getShortcutHint(state);
-    int hintW = measureTextWidth(hint, GLUT_BITMAP_HELVETICA_10);
-    float hintX = static_cast<float>(windowWidth - hintW - 14);
-    if (hintX > 420.0f) {
-        drawText(hintX, static_cast<float>(BOTTOMBAR_HEIGHT + 6),
-                 hint, Color(71, 85, 105), GLUT_BITMAP_HELVETICA_10);
-    }
-
-    // Bottom Toolbar background & top border
-    Rect bottomBar(0, 0, windowWidth, BOTTOMBAR_HEIGHT);
-    drawRectFilledGL(bottomBar, UI_BAR_BG);
-    drawRectBorderGL(Rect(0, BOTTOMBAR_HEIGHT - 1, windowWidth, 1), UI_BAR_BORDER);
-
-    // Render Bottom Toolbar buttons
-    for (size_t i = 0; i < m_bottomButtons.size(); ++i) {
-        const UIButton& btn = m_bottomButtons[i];
-        drawButton(btn, isButtonActive(btn, state), btn.id == m_hoveredId);
+    std::string goiY = layGoiYPhimTat(trangThai);
+    int rongGoiY = doChieuRongChu(goiY, GLUT_BITMAP_HELVETICA_10);
+    float viTriGoiYX = static_cast<float>(rongCuaSo - rongGoiY - 14);
+    if (viTriGoiYX > 420.0f) {
+        veChu(viTriGoiYX, static_cast<float>(CHIEU_CAO_THANH_DUOI + 6),
+              goiY, MauSac(71, 85, 105), GLUT_BITMAP_HELVETICA_10);
     }
 
-    // Render Pastel Color Palette Swatches
-    if (!m_paletteSwatches.empty()) {
-        int labelX = m_paletteSwatches[0].bounds.x - 52;
-        drawText(static_cast<float>(labelX), 26.0f, "Palette:", UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_12);
-        for (size_t i = 0; i < m_paletteSwatches.size(); ++i) {
-            const ColorSwatch& sw = m_paletteSwatches[i];
-            bool isSelected = (state.activeFillColor == sw.color);
-            bool isHovered  = (static_cast<int>(i) == m_hoveredSwatchIndex);
-            drawRectFilledGL(sw.bounds, sw.color);
-            if (isSelected) {
-                drawRectBorderGL(sw.bounds, UI_TEXT_LIGHT, 2.5f);
-            } else if (isHovered) {
-                drawRectBorderGL(sw.bounds, UI_ACCENT_BLUE, 2.0f);
+    // Thanh duoi
+    HinhChuNhat thanhDuoi(0, 0, rongCuaSo, CHIEU_CAO_THANH_DUOI);
+    veHCNToMauGL(thanhDuoi, GD_NEN_THANH);
+    veVienHCNGL(HinhChuNhat(0, CHIEU_CAO_THANH_DUOI - 1, rongCuaSo, 1), GD_VIEN_THANH);
+
+    for (size_t i = 0; i < m_dsNutDuoi.size(); ++i) {
+        const NutBam& nut = m_dsNutDuoi[i];
+        veNutBam(nut, kiemTraNutDangBat(nut, trangThai), nut.ma == m_maNutDiChuot);
+    }
+
+    // Bang 6 o mau pastel
+    if (!m_dsOMau.empty()) {
+        int nhanMauX = m_dsOMau[0].khung.x - 52;
+        veChu(static_cast<float>(nhanMauX), 26.0f, "Palette:", GD_CHU_MO, GLUT_BITMAP_HELVETICA_12);
+        for (size_t i = 0; i < m_dsOMau.size(); ++i) {
+            const OMau& oMau = m_dsOMau[i];
+            bool dangChon = (trangThai.mauToHienTai == oMau.mau);
+            bool dangDiChuot = (static_cast<int>(i) == m_chiSoOMauDiChuot);
+            veHCNToMauGL(oMau.khung, oMau.mau);
+            if (dangChon) {
+                veVienHCNGL(oMau.khung, GD_CHU_SANG, 2.5f);
+            } else if (dangDiChuot) {
+                veVienHCNGL(oMau.khung, GD_NHAN_XANH, 2.0f);
             } else {
-                drawRectBorderGL(sw.bounds, UI_BTN_BORDER, 1.0f);
+                veVienHCNGL(oMau.khung, GD_VIEN_NUT, 1.0f);
             }
         }
     }
 
-    // Render floating Test Runner Panel if open
-    if (m_testPanelOpen) {
-        renderTestPanel();
+    if (m_moBangKiemThu) {
+        veBangKiemThu();
     }
 }
 
-void UIManager::renderTestPanel() const {
-    // Panel background & border
-    drawRectFilledGL(m_testPanelRect, Color(15, 23, 42));
-    drawRectBorderGL(m_testPanelRect, Color(124, 58, 237), 2.0f);
+void QuanLyGiaoDien::veBangKiemThu() const {
+    veHCNToMauGL(m_khungBangKiemThu, MauSac(15, 23, 42));
+    veVienHCNGL(m_khungBangKiemThu, MauSac(124, 58, 237), 2.0f);
 
-    // Header strip
-    Rect header(m_testPanelRect.x, m_testPanelRect.y + m_testPanelRect.h - 38, m_testPanelRect.w, 38);
-    drawRectFilledGL(header, Color(30, 41, 59));
-    drawText(static_cast<float>(m_testPanelRect.x + 14),
-             static_cast<float>(m_testPanelRect.y + m_testPanelRect.h - 24),
-             "Built-in Test Runner (Transform / Clip&IO / QA)",
-             UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_12);
+    HinhChuNhat tieuDe(m_khungBangKiemThu.x, m_khungBangKiemThu.y + m_khungBangKiemThu.cao - 38, m_khungBangKiemThu.rong, 38);
+    veHCNToMauGL(tieuDe, MauSac(30, 41, 59));
+    veChu(static_cast<float>(m_khungBangKiemThu.x + 14),
+          static_cast<float>(m_khungBangKiemThu.y + m_khungBangKiemThu.cao - 24),
+          "Built-in Test Runner (Transform / Clip&IO / QA)",
+          GD_CHU_SANG, GLUT_BITMAP_HELVETICA_12);
 
-    // Panel buttons
-    for (size_t i = 0; i < m_testPanelButtons.size(); ++i) {
-        const UIButton& btn = m_testPanelButtons[i];
-        drawButton(btn, false, btn.id == m_hoveredId);
+    for (size_t i = 0; i < m_dsNutBangKiemThu.size(); ++i) {
+        const NutBam& nut = m_dsNutBangKiemThu[i];
+        veNutBam(nut, false, nut.ma == m_maNutDiChuot);
     }
 
-    // Results box
-    Rect body(m_testPanelRect.x + 12, m_testPanelRect.y + 44,
-              m_testPanelRect.w - 24, m_testPanelRect.h - 128);
-    drawRectFilledGL(body, Color(9, 14, 26));
-    drawRectBorderGL(body, UI_BAR_BORDER, 1.0f);
+    HinhChuNhat thanBang(m_khungBangKiemThu.x + 12, m_khungBangKiemThu.y + 44,
+                         m_khungBangKiemThu.rong - 24, m_khungBangKiemThu.cao - 128);
+    veHCNToMauGL(thanBang, MauSac(9, 14, 26));
+    veVienHCNGL(thanBang, GD_VIEN_THANH, 1.0f);
 
-    int cursorY = body.y + body.h - 18;
-    if (!m_hasReport) {
-        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY),
-                 "Click a test option above to run live verification:",
-                 UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_12);
-        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY - 22),
-                 "- Transform : 9 tests (3x3 2D Matrices)",
-                 UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
-        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY - 38),
-                 "- Clip & IO : 5 tests (Cohen-Sutherland, Undo/Redo, Save/Load)",
-                 UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
-        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY - 54),
-                 "- QA All    : 6 tests (Bresenham, Midpoint, Flood/Boundary Fill)",
-                 UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
-        drawText(static_cast<float>(body.x + 12), static_cast<float>(cursorY - 70),
-                 "- Run All   : Run all 20 automated tests together",
-                 UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
+    int dongY = thanBang.y + thanBang.cao - 18;
+    if (!m_coBaoCao) {
+        veChu(static_cast<float>(thanBang.x + 12), static_cast<float>(dongY),
+              "Click a test option above to run live verification:",
+              GD_CHU_MO, GLUT_BITMAP_HELVETICA_12);
+        veChu(static_cast<float>(thanBang.x + 12), static_cast<float>(dongY - 22),
+              "- Transform : 9 tests (3x3 2D Matrices)",
+              GD_CHU_SANG, GLUT_BITMAP_HELVETICA_10);
+        veChu(static_cast<float>(thanBang.x + 12), static_cast<float>(dongY - 38),
+              "- Clip & IO : 5 tests (Cohen-Sutherland, Undo/Redo, Save/Load)",
+              GD_CHU_SANG, GLUT_BITMAP_HELVETICA_10);
+        veChu(static_cast<float>(thanBang.x + 12), static_cast<float>(dongY - 54),
+              "- QA All    : 6 tests (Bresenham, Midpoint, Flood/Boundary Fill)",
+              GD_CHU_SANG, GLUT_BITMAP_HELVETICA_10);
+        veChu(static_cast<float>(thanBang.x + 12), static_cast<float>(dongY - 70),
+              "- Run All   : Run all 20 automated tests together",
+              GD_CHU_SANG, GLUT_BITMAP_HELVETICA_10);
     } else {
-        drawText(static_cast<float>(body.x + 10), static_cast<float>(cursorY),
-                 "Suite: " + m_lastReport.suiteName,
-                 Color(196, 181, 253), GLUT_BITMAP_HELVETICA_12);
-        cursorY -= 20;
+        veChu(static_cast<float>(thanBang.x + 10), static_cast<float>(dongY),
+              "Suite: " + m_baoCaoCuoi.tenBo,
+              MauSac(196, 181, 253), GLUT_BITMAP_HELVETICA_12);
+        dongY -= 20;
 
-        for (size_t i = 0; i < m_lastReport.items.size(); ++i) {
-            if (cursorY < body.y + 8) break;
-            const TestCaseResult& tc = m_lastReport.items[i];
-            Color badgeCol = tc.passed ? UI_ACCENT_GREEN : UI_ACCENT_RED;
-            drawText(static_cast<float>(body.x + 10), static_cast<float>(cursorY),
-                     tc.passed ? "[PASS]" : "[FAIL]", badgeCol, GLUT_BITMAP_HELVETICA_10);
-            drawText(static_cast<float>(body.x + 54), static_cast<float>(cursorY),
-                     tc.label, UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_10);
-            cursorY -= 17;
+        for (size_t i = 0; i < m_baoCaoCuoi.danhSach.size(); ++i) {
+            if (dongY < thanBang.y + 8) break;
+            const KetQuaKiemThu& kq = m_baoCaoCuoi.danhSach[i];
+            MauSac mauNhan = kq.dat ? GD_NHAN_LUC : GD_NHAN_DO;
+            veChu(static_cast<float>(thanBang.x + 10), static_cast<float>(dongY),
+                  kq.dat ? "[PASS]" : "[FAIL]", mauNhan, GLUT_BITMAP_HELVETICA_10);
+            veChu(static_cast<float>(thanBang.x + 54), static_cast<float>(dongY),
+                  kq.ten, GD_CHU_SANG, GLUT_BITMAP_HELVETICA_10);
+            dongY -= 17;
         }
     }
 
-    // Bottom summary bar
-    Rect footer(m_testPanelRect.x + 12, m_testPanelRect.y + 10, m_testPanelRect.w - 24, 26);
-    if (m_hasReport) {
-        bool allPass = (m_lastReport.passedCount == m_lastReport.totalCount);
-        drawRectFilledGL(footer, allPass ? Color(6, 78, 59) : Color(127, 29, 29));
-        drawRectBorderGL(footer, allPass ? UI_ACCENT_GREEN : UI_ACCENT_RED, 1.0f);
-        char sumBuf[96];
-        std::snprintf(sumBuf, sizeof(sumBuf), "Result: %d / %d PASSED (%s)",
-                      m_lastReport.passedCount, m_lastReport.totalCount,
-                      allPass ? "ALL TESTS PASSED" : "SOME FAILED");
-        drawText(static_cast<float>(footer.x + 12), static_cast<float>(footer.y + 8),
-                 sumBuf, UI_TEXT_LIGHT, GLUT_BITMAP_HELVETICA_12);
+    HinhChuNhat chanBang(m_khungBangKiemThu.x + 12, m_khungBangKiemThu.y + 10, m_khungBangKiemThu.rong - 24, 26);
+    if (m_coBaoCao) {
+        bool datHet = (m_baoCaoCuoi.soDat == m_baoCaoCuoi.tongSo);
+        veHCNToMauGL(chanBang, datHet ? MauSac(6, 78, 59) : MauSac(127, 29, 29));
+        veVienHCNGL(chanBang, datHet ? GD_NHAN_LUC : GD_NHAN_DO, 1.0f);
+        char tongKet[96];
+        std::snprintf(tongKet, sizeof(tongKet), "Result: %d / %d PASSED (%s)",
+                      m_baoCaoCuoi.soDat, m_baoCaoCuoi.tongSo,
+                      datHet ? "ALL TESTS PASSED" : "SOME FAILED");
+        veChu(static_cast<float>(chanBang.x + 12), static_cast<float>(chanBang.y + 8),
+              tongKet, GD_CHU_SANG, GLUT_BITMAP_HELVETICA_12);
     } else {
-        drawRectFilledGL(footer, Color(30, 41, 59));
-        drawText(static_cast<float>(footer.x + 12), static_cast<float>(footer.y + 8),
-                 "Status: Ready (0 tests run yet)", UI_TEXT_MUTED, GLUT_BITMAP_HELVETICA_10);
+        veHCNToMauGL(chanBang, MauSac(30, 41, 59));
+        veChu(static_cast<float>(chanBang.x + 12), static_cast<float>(chanBang.y + 8),
+              "Status: Ready (0 tests run yet)", GD_CHU_MO, GLUT_BITMAP_HELVETICA_10);
     }
 }
 
-bool UIManager::updateHover(int canvasX, int canvasY) {
-    UIButtonId newHover = BTN_NONE;
-    int newSwatchHover = -1;
+bool QuanLyGiaoDien::capNhatDiChuot(int bangVeX, int bangVeY) {
+    MaNutBam nutMoi = NUT_KHONG;
+    int oMauMoi = -1;
 
-    for (size_t i = 0; i < m_topButtons.size(); ++i) {
-        if (isPointInRect(canvasX, canvasY, m_topButtons[i].bounds)) {
-            newHover = m_topButtons[i].id;
+    for (size_t i = 0; i < m_dsNutTren.size(); ++i) {
+        if (diemNamTrongHCN(bangVeX, bangVeY, m_dsNutTren[i].khung)) {
+            nutMoi = m_dsNutTren[i].ma;
             break;
         }
     }
-    if (newHover == BTN_NONE) {
-        for (size_t i = 0; i < m_bottomButtons.size(); ++i) {
-            if (isPointInRect(canvasX, canvasY, m_bottomButtons[i].bounds)) {
-                newHover = m_bottomButtons[i].id;
+    if (nutMoi == NUT_KHONG) {
+        for (size_t i = 0; i < m_dsNutDuoi.size(); ++i) {
+            if (diemNamTrongHCN(bangVeX, bangVeY, m_dsNutDuoi[i].khung)) {
+                nutMoi = m_dsNutDuoi[i].ma;
                 break;
             }
         }
     }
-    if (newHover == BTN_NONE && m_testPanelOpen) {
-        for (size_t i = 0; i < m_testPanelButtons.size(); ++i) {
-            if (isPointInRect(canvasX, canvasY, m_testPanelButtons[i].bounds)) {
-                newHover = m_testPanelButtons[i].id;
+    if (nutMoi == NUT_KHONG && m_moBangKiemThu) {
+        for (size_t i = 0; i < m_dsNutBangKiemThu.size(); ++i) {
+            if (diemNamTrongHCN(bangVeX, bangVeY, m_dsNutBangKiemThu[i].khung)) {
+                nutMoi = m_dsNutBangKiemThu[i].ma;
                 break;
             }
         }
     }
-    if (newHover == BTN_NONE) {
-        for (size_t i = 0; i < m_paletteSwatches.size(); ++i) {
-            if (isPointInRect(canvasX, canvasY, m_paletteSwatches[i].bounds)) {
-                newSwatchHover = static_cast<int>(i);
+    if (nutMoi == NUT_KHONG) {
+        for (size_t i = 0; i < m_dsOMau.size(); ++i) {
+            if (diemNamTrongHCN(bangVeX, bangVeY, m_dsOMau[i].khung)) {
+                oMauMoi = static_cast<int>(i);
                 break;
             }
         }
     }
 
-    bool changed = (newHover != m_hoveredId) || (newSwatchHover != m_hoveredSwatchIndex);
-    m_hoveredId = newHover;
-    m_hoveredSwatchIndex = newSwatchHover;
-    return changed;
+    bool coThayDoi = (nutMoi != m_maNutDiChuot) || (oMauMoi != m_chiSoOMauDiChuot);
+    m_maNutDiChuot = nutMoi;
+    m_chiSoOMauDiChuot = oMauMoi;
+    return coThayDoi;
 }
 
-bool UIManager::isPointInUI(int canvasX, int canvasY, int windowHeight) const {
-    if (m_testPanelOpen && isPointInRect(canvasX, canvasY, m_testPanelRect)) {
+bool QuanLyGiaoDien::diemNamTrongGiaoDien(int bangVeX, int bangVeY, int caoCuaSo) const {
+    if (m_moBangKiemThu && diemNamTrongHCN(bangVeX, bangVeY, m_khungBangKiemThu)) {
         return true;
     }
-    return (canvasY < BOTTOMBAR_HEIGHT) || (canvasY >= windowHeight - TOPBAR_HEIGHT);
+    return (bangVeY < CHIEU_CAO_THANH_DUOI) || (bangVeY >= caoCuaSo - CHIEU_CAO_THANH_TREN);
 }
 
-bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonId& outClickedId) {
-    outClickedId = BTN_NONE;
+bool QuanLyGiaoDien::xuLyClick(int bangVeX, int bangVeY, TrangThaiUngDung& trangThai, MaNutBam& maNutDuocClick) {
+    maNutDuocClick = NUT_KHONG;
 
-    if (m_testPanelOpen) {
-        for (size_t i = 0; i < m_testPanelButtons.size(); ++i) {
-            if (isPointInRect(canvasX, canvasY, m_testPanelButtons[i].bounds)) {
-                outClickedId = m_testPanelButtons[i].id;
+    if (m_moBangKiemThu) {
+        for (size_t i = 0; i < m_dsNutBangKiemThu.size(); ++i) {
+            if (diemNamTrongHCN(bangVeX, bangVeY, m_dsNutBangKiemThu[i].khung)) {
+                maNutDuocClick = m_dsNutBangKiemThu[i].ma;
                 break;
             }
         }
-        if (outClickedId == BTN_TEST_CLOSE) {
-            m_testPanelOpen = false;
-            state.statusMessage = "Closed Test Runner";
+        if (maNutDuocClick == NUT_KT_DONG) {
+            m_moBangKiemThu = false;
+            trangThai.thongBaoTrangThai = "Da dong bang kiem thu";
             return true;
         }
-        if (outClickedId != BTN_NONE) {
+        if (maNutDuocClick != NUT_KHONG) {
             return true;
         }
-        // Consume clicks inside the open Test Panel so canvas underneath is unaffected
-        if (isPointInRect(canvasX, canvasY, m_testPanelRect)) {
+        if (diemNamTrongHCN(bangVeX, bangVeY, m_khungBangKiemThu)) {
             return true;
         }
     }
 
-    for (size_t i = 0; i < m_topButtons.size(); ++i) {
-        if (isPointInRect(canvasX, canvasY, m_topButtons[i].bounds)) {
-            outClickedId = m_topButtons[i].id;
+    for (size_t i = 0; i < m_dsNutTren.size(); ++i) {
+        if (diemNamTrongHCN(bangVeX, bangVeY, m_dsNutTren[i].khung)) {
+            maNutDuocClick = m_dsNutTren[i].ma;
             break;
         }
     }
-    if (outClickedId == BTN_NONE) {
-        for (size_t i = 0; i < m_bottomButtons.size(); ++i) {
-            if (isPointInRect(canvasX, canvasY, m_bottomButtons[i].bounds)) {
-                outClickedId = m_bottomButtons[i].id;
+    if (maNutDuocClick == NUT_KHONG) {
+        for (size_t i = 0; i < m_dsNutDuoi.size(); ++i) {
+            if (diemNamTrongHCN(bangVeX, bangVeY, m_dsNutDuoi[i].khung)) {
+                maNutDuocClick = m_dsNutDuoi[i].ma;
                 break;
             }
         }
     }
 
-    if (outClickedId == BTN_NONE) {
-        for (size_t i = 0; i < m_paletteSwatches.size(); ++i) {
-            if (isPointInRect(canvasX, canvasY, m_paletteSwatches[i].bounds)) {
-                state.activeFillColor = m_paletteSwatches[i].color;
-                state.statusMessage = "Fill Color: " + m_paletteSwatches[i].name;
+    if (maNutDuocClick == NUT_KHONG) {
+        for (size_t i = 0; i < m_dsOMau.size(); ++i) {
+            if (diemNamTrongHCN(bangVeX, bangVeY, m_dsOMau[i].khung)) {
+                trangThai.mauToHienTai = m_dsOMau[i].mau;
+                trangThai.thongBaoTrangThai = "Mau to: " + m_dsOMau[i].ten;
                 return true;
             }
         }
         return false;
     }
 
-    switch (outClickedId) {
-        case BTN_UNDO:
-        case BTN_REDO:
-        case BTN_SAVE:
-        case BTN_LOAD:
-        case BTN_RESET:
-            // Handled by main.cpp with HistoryManager / IO Manager
+    switch (maNutDuocClick) {
+        case NUT_HOAN_TAC:
+        case NUT_LAM_LAI:
+        case NUT_LUU:
+        case NUT_TAI:
+        case NUT_DAT_LAI:
             break;
-        case BTN_TESTS:
-            m_testPanelOpen = !m_testPanelOpen;
-            state.statusMessage = m_testPanelOpen ? "Opened Built-in Test Runner" : "Closed Test Runner";
+        case NUT_KIEM_THU:
+            m_moBangKiemThu = !m_moBangKiemThu;
+            trangThai.thongBaoTrangThai = m_moBangKiemThu ? "Da mo bang kiem thu" : "Da dong bang kiem thu";
             break;
-        case BTN_GRID:
-            state.showGrid = !state.showGrid;
-            state.statusMessage = state.showGrid ? "Grid ON" : "Grid OFF";
+        case NUT_LUOI:
+            trangThai.hienLuoi = !trangThai.hienLuoi;
+            trangThai.thongBaoTrangThai = trangThai.hienLuoi ? "Bat luoi" : "Tat luoi";
             break;
-        case BTN_CLIP:
-            state.clipWindow.enabled = !state.clipWindow.enabled;
-            state.statusMessage = state.clipWindow.enabled ? "Clipping Window ON (Drag red corners to resize)" : "Clipping Window OFF";
+        case NUT_XEN:
+            trangThai.khungXen.dangBat = !trangThai.khungXen.dangBat;
+            trangThai.thongBaoTrangThai = trangThai.khungXen.dangBat ? "Bat khung xen (keo 4 goc do)" : "Tat khung xen";
             break;
-        case BTN_ROOM:
-            state.activeTool = TOOL_ROOM;
-            state.statusMessage = "Tool: Room";
+        case NUT_PHONG:
+            trangThai.congCuHienTai = CC_PHONG;
+            trangThai.thongBaoTrangThai = "Cong cu: Ve phong";
             break;
-        case BTN_WALL:
-            state.activeTool = TOOL_WALL;
-            state.statusMessage = "Tool: Wall";
+        case NUT_TUONG:
+            trangThai.congCuHienTai = CC_TUONG;
+            trangThai.thongBaoTrangThai = "Cong cu: Ve tuong";
             break;
-        case BTN_DOOR:
-            state.activeTool = TOOL_DOOR;
-            state.statusMessage = "Tool: Door";
+        case NUT_CUA_DI:
+            trangThai.congCuHienTai = CC_CUA_DI;
+            trangThai.thongBaoTrangThai = "Cong cu: Dat cua di";
             break;
-        case BTN_WINDOW:
-            state.activeTool = TOOL_WINDOW;
-            state.statusMessage = "Tool: Window";
+        case NUT_CUA_SO:
+            trangThai.congCuHienTai = CC_CUA_SO;
+            trangThai.thongBaoTrangThai = "Cong cu: Dat cua so";
             break;
-        case BTN_CLOSET:
-            state.activeTool = TOOL_CLOSET;
-            state.statusMessage = "Tool: Closet";
+        case NUT_TU:
+            trangThai.congCuHienTai = CC_TU;
+            trangThai.thongBaoTrangThai = "Cong cu: Dat noi that (Tab de doi loai)";
             break;
-        case BTN_DIMENSION:
-            state.showDimensions = !state.showDimensions;
-            state.statusMessage = state.showDimensions ? "Dimension ON" : "Dimension OFF";
+        case NUT_KICH_THUOC:
+            trangThai.hienKichThuoc = !trangThai.hienKichThuoc;
+            trangThai.thongBaoTrangThai = trangThai.hienKichThuoc ? "Hien kich thuoc" : "An kich thuoc";
             break;
-        case BTN_FILL:
-            state.activeTool = TOOL_FILL;
-            state.statusMessage = "Tool: Fill";
+        case NUT_TO_MAU:
+            trangThai.congCuHienTai = CC_TO_MAU;
+            trangThai.thongBaoTrangThai = "Cong cu: To mau phong";
             break;
-        case BTN_SELECT:
-            state.activeTool = TOOL_SELECT;
-            state.statusMessage = "Tool: Select";
+        case NUT_CHON:
+            trangThai.congCuHienTai = CC_CHON;
+            trangThai.thongBaoTrangThai = "Cong cu: Chon doi tuong";
             break;
         default:
             break;
@@ -583,4 +569,4 @@ bool UIManager::handleClick(int canvasX, int canvasY, AppState& state, UIButtonI
     return true;
 }
 
-} // namespace fp2d
+} // namespace mb2d

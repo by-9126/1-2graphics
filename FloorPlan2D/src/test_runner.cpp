@@ -11,183 +11,183 @@
 #include <cmath>
 #include <cstdio>
 
-namespace fp2d {
+namespace mb2d {
 
 namespace {
-    bool approxEq(double a, double b, double eps = 1e-5) {
-        return std::fabs(a - b) <= eps;
+    bool xapXiBang(double a, double b, double saiSo = 1e-5) {
+        return std::fabs(a - b) <= saiSo;
     }
 
-    bool matchPt(const Point2D& p, double ex, double ey) {
-        return approxEq(p.x, ex) && approxEq(p.y, ey);
+    bool khopDiem(const Diem2D& diem, double ex, double ey) {
+        return xapXiBang(diem.x, ex) && xapXiBang(diem.y, ey);
     }
 }
 
-TestReport runTransformTestSuite() {
-    TestReport rep;
-    rep.suiteName = "test_transform (2D Matrix 3x3)";
+BaoCaoKiemThu chayKiemThuBienDoi() {
+    BaoCaoKiemThu baoCao;
+    baoCao.tenBo = "test_transform (Ma tran 2D 3x3)";
 
-    Point2D c(100.0, 100.0);
+    Diem2D tam(100.0, 100.0);
 
-    Point2D t1 = translatePoint(Point2D(100.0, 200.0), 50.0, -40.0);
-    rep.add("Translate (+50,-40) -> (150,160)", matchPt(t1, 150.0, 160.0));
+    Diem2D t1 = tinhTienDiem(Diem2D(100.0, 200.0), 50.0, -40.0);
+    baoCao.them("Tinh tien (+50,-40) -> (150,160)", khopDiem(t1, 150.0, 160.0));
 
-    Point2D r90 = rotatePointAround(Point2D(150.0, 100.0), 90.0, c);
-    rep.add("Rotate +90 deg around (100,100)", matchPt(r90, 100.0, 150.0));
+    Diem2D q90 = quayDiemQuanhTam(Diem2D(150.0, 100.0), 90.0, tam);
+    baoCao.them("Quay +90 do quanh (100,100)", khopDiem(q90, 100.0, 150.0));
 
-    Point2D r180 = rotatePointAround(Point2D(150.0, 100.0), 180.0, c);
-    rep.add("Rotate +180 deg around (100,100)", matchPt(r180, 50.0, 100.0));
+    Diem2D q180 = quayDiemQuanhTam(Diem2D(150.0, 100.0), 180.0, tam);
+    baoCao.them("Quay +180 do quanh (100,100)", khopDiem(q180, 50.0, 100.0));
 
-    Point2D s1 = scalePointAround(Point2D(120.0, 140.0), 2.0, 0.5, c);
-    rep.add("Scale (2.0, 0.5) around (100,100)", matchPt(s1, 140.0, 120.0));
+    Diem2D tl1 = tyLeDiemQuanhTam(Diem2D(120.0, 140.0), 2.0, 0.5, tam);
+    baoCao.them("Ty le (2.0, 0.5) quanh (100,100)", khopDiem(tl1, 140.0, 120.0));
 
-    Point2D rf1 = reflectPointLine(Point2D(100.0, 250.0), Point2D(0.0, 0.0), Point2D(100.0, 100.0));
-    rep.add("Reflect across y = x -> (250,100)", matchPt(rf1, 250.0, 100.0));
+    Diem2D dx1 = doiXungDiemQuaDuongThang(Diem2D(100.0, 250.0), Diem2D(0.0, 0.0), Diem2D(100.0, 100.0));
+    baoCao.them("Doi xung qua y = x -> (250,100)", khopDiem(dx1, 250.0, 100.0));
 
-    Point2D rf2 = reflectPointLine(Point2D(120.0, 260.0), Point2D(0.0, 200.0), Point2D(300.0, 200.0));
-    rep.add("Reflect across y = 200 -> (120,140)", matchPt(rf2, 120.0, 140.0));
+    Diem2D dx2 = doiXungDiemQuaDuongThang(Diem2D(120.0, 260.0), Diem2D(0.0, 200.0), Diem2D(300.0, 200.0));
+    baoCao.them("Doi xung qua y = 200 -> (120,140)", khopDiem(dx2, 120.0, 140.0));
 
-    Wall w(1, Point2D(100.0, 100.0), Point2D(200.0, 100.0));
-    transformWall(w, makeRotationAround(90.0, getWallCenter(w)));
-    rep.add("Wall.p1 after 90 deg rot -> (150,50)", matchPt(w.p1, 150.0, 50.0));
-    rep.add("Wall.p2 after 90 deg rot -> (150,150)", matchPt(w.p2, 150.0, 150.0));
+    Tuong tuong(1, Diem2D(100.0, 100.0), Diem2D(200.0, 100.0));
+    bienDoiTuong(tuong, taoMaTranQuayQuanhTam(90.0, layTamTuong(tuong)));
+    baoCao.them("Tuong.d1 sau quay 90 do -> (150,50)", khopDiem(tuong.d1, 150.0, 50.0));
+    baoCao.them("Tuong.d2 sau quay 90 do -> (150,150)", khopDiem(tuong.d2, 150.0, 150.0));
 
-    Matrix3x3 M = multiplyMatrix3x3(makeScale(2.0, 2.0), makeTranslation(10.0, 20.0));
-    Point2D comp = applyMatrix(M, Point2D(5.0, 5.0));
-    rep.add("Composite S(2,2)*T(10,20) -> (30,50)", matchPt(comp, 30.0, 50.0));
+    MaTran3x3 maTran = nhanMaTran3x3(taoMaTranTyLe(2.0, 2.0), taoMaTranTinhTien(10.0, 20.0));
+    Diem2D toHop = apDungMaTran(maTran, Diem2D(5.0, 5.0));
+    baoCao.them("To hop S(2,2)*T(10,20) -> (30,50)", khopDiem(toHop, 30.0, 50.0));
 
-    return rep;
+    return baoCao;
 }
 
-TestReport runClipIOTestSuite() {
-    TestReport rep;
-    rep.suiteName = "test_clip_io (Cohen-Sutherland + IO)";
+BaoCaoKiemThu chayKiemThuXenVaTep() {
+    BaoCaoKiemThu baoCao;
+    baoCao.tenBo = "test_clip_io (Cohen-Sutherland + Tep)";
 
-    ClipWindow cw;
-    cw.enabled = true;
-    cw.xmin = 100; cw.ymin = 100; cw.xmax = 300; cw.ymax = 300;
+    KhungXen khung;
+    khung.dangBat = true;
+    khung.xMin = 100; khung.yMin = 100; khung.xMax = 300; khung.yMax = 300;
 
-    Point2D c1, c2;
-    bool vis1 = clipCohenSutherland(Point2D(150, 150), Point2D(250, 250), cw, c1, c2);
-    rep.add("Cohen-Sutherland: fully inside", vis1 && approxEq(c1.x, 150) && approxEq(c2.x, 250));
+    Diem2D c1, c2;
+    bool thay1 = xenCohenSutherland(Diem2D(150, 150), Diem2D(250, 250), khung, c1, c2);
+    baoCao.them("Cohen-Sutherland: nam trong khung", thay1 && xapXiBang(c1.x, 150) && xapXiBang(c2.x, 250));
 
-    bool vis2 = clipCohenSutherland(Point2D(10, 10), Point2D(50, 50), cw, c1, c2);
-    rep.add("Cohen-Sutherland: trivial reject", !vis2);
+    bool thay2 = xenCohenSutherland(Diem2D(10, 10), Diem2D(50, 50), khung, c1, c2);
+    baoCao.them("Cohen-Sutherland: loai bo ngoai khung", !thay2);
 
-    bool vis3 = clipCohenSutherland(Point2D(0, 200), Point2D(400, 200), cw, c1, c2);
-    rep.add("Cohen-Sutherland: cross (100,200)-(300,200)",
-            vis3 && approxEq(c1.x, 100) && approxEq(c1.y, 200) && approxEq(c2.x, 300) && approxEq(c2.y, 200));
+    bool thay3 = xenCohenSutherland(Diem2D(0, 200), Diem2D(400, 200), khung, c1, c2);
+    baoCao.them("Cohen-Sutherland: cat (100,200)-(300,200)",
+                thay3 && xapXiBang(c1.x, 100) && xapXiBang(c1.y, 200) && xapXiBang(c2.x, 300) && xapXiBang(c2.y, 200));
 
-    AppState st;
-    HistoryManager hist(20);
-    st.walls.push_back(Wall(1, Point2D(100, 100), Point2D(200, 100), 6));
-    hist.pushSnapshot(st);
-    st.walls.push_back(Wall(2, Point2D(200, 100), Point2D(200, 200), 6));
-    bool undoOk = hist.undo(st) && st.walls.size() == 1;
-    bool redoOk = hist.redo(st) && st.walls.size() == 2;
-    rep.add("HistoryManager Undo/Redo snapshot", undoOk && redoOk);
+    TrangThaiUngDung trangThai;
+    QuanLyLichSu lichSu(20);
+    trangThai.dsTuong.push_back(Tuong(1, Diem2D(100, 100), Diem2D(200, 100), 6));
+    lichSu.luuBanSao(trangThai);
+    trangThai.dsTuong.push_back(Tuong(2, Diem2D(200, 100), Diem2D(200, 200), 6));
+    bool hoanTacOk = lichSu.hoanTac(trangThai) && trangThai.dsTuong.size() == 1;
+    bool lamLaiOk  = lichSu.lamLai(trangThai) && trangThai.dsTuong.size() == 2;
+    baoCao.them("QuanLyLichSu Hoan tac / Lam lai", hoanTacOk && lamLaiOk);
 
-    st.roomLabels.push_back(RoomLabel(10, "Living Room", Point2D(150, 150)));
-    st.roomSeeds.push_back(RoomSeed(11, 150, 150, Colors::ROOM_BLUE));
-    const char* tmpPath = "floorplan_test_tmp.txt";
-    bool saved = saveFloorPlan(tmpPath, st);
-    AppState loaded;
-    bool got = loadFloorPlan(tmpPath, loaded);
-    std::remove(tmpPath);
-    bool ioOk = saved && got &&
-                loaded.walls.size() == 2 &&
-                loaded.roomLabels.size() == 1 &&
-                loaded.roomLabels[0].text == "Living Room" &&
-                loaded.roomSeeds.size() == 1 &&
-                loaded.roomSeeds[0].fillColor == Colors::ROOM_BLUE;
-    rep.add("Save/Load round-trip (multi-word label)", ioOk);
+    trangThai.dsNhanPhong.push_back(NhanPhong(10, "Living Room", Diem2D(150, 150)));
+    trangThai.dsHatGiongPhong.push_back(HatGiongPhong(11, 150, 150, BangMau::PHONG_XANH_DUONG));
+    const char* tepTam = "floorplan_test_tmp.txt";
+    bool daLuu = luuMatBang(tepTam, trangThai);
+    TrangThaiUngDung daTai;
+    bool taiOk = taiMatBang(tepTam, daTai);
+    std::remove(tepTam);
+    bool tepOk = daLuu && taiOk &&
+                 daTai.dsTuong.size() == 2 &&
+                 daTai.dsNhanPhong.size() == 1 &&
+                 daTai.dsNhanPhong[0].noiDung == "Living Room" &&
+                 daTai.dsHatGiongPhong.size() == 1 &&
+                 daTai.dsHatGiongPhong[0].mauTo == BangMau::PHONG_XANH_DUONG;
+    baoCao.them("Luu/Tai mat bang (nhan nhieu tu)", tepOk);
 
-    return rep;
+    return baoCao;
 }
 
-TestReport runQAAllTestSuite() {
-    TestReport rep;
-    rep.suiteName = "test_qa_all (Draw + Flood/Boundary Fill)";
+BaoCaoKiemThu chayKiemThuTongHopQA() {
+    BaoCaoKiemThu baoCao;
+    baoCao.tenBo = "test_qa_all (Ve + To mau Loang/Bien)";
 
-    Canvas canvas(1200, 800);
-    canvas.clearCanvas(Colors::CANVAS_BG);
+    BangVe bangVe(1200, 800);
+    bangVe.xoaNen(BangMau::NEN_BANG_VE);
 
-    // 1. Bresenham 8 octants
-    const int cx = 400, cy = 400;
-    const int targets[8][2] = {
+    // 1. Bresenham 8 goc phan tu
+    const int tamX = 400, tamY = 400;
+    const int dsDich[8][2] = {
         { 500, 440 }, { 440, 500 }, { 360, 500 }, { 300, 440 },
         { 300, 360 }, { 360, 300 }, { 440, 300 }, { 500, 360 }
     };
     bool bresOk = true;
     for (int i = 0; i < 8; ++i) {
-        drawLineBresenham(canvas, cx, cy, targets[i][0], targets[i][1], Colors::WALL_DEFAULT);
-        if (canvas.getPixel(targets[i][0], targets[i][1]) != Colors::WALL_DEFAULT) {
+        veDoanThangBresenham(bangVe, tamX, tamY, dsDich[i][0], dsDich[i][1], BangMau::TUONG_MAC_DINH);
+        if (bangVe.layDiemAnh(dsDich[i][0], dsDich[i][1]) != BangMau::TUONG_MAC_DINH) {
             bresOk = false;
         }
     }
-    rep.add("Bresenham all 8 octants continuity", bresOk);
+    baoCao.them("Bresenham du 8 goc phan tu", bresOk);
 
-    // 2. Midpoint Circle
-    canvas.clearCanvas(Colors::CANVAS_BG);
-    drawCircleMidpoint(canvas, 600, 400, 50, Colors::FURNITURE);
-    bool circOk = (canvas.getPixel(650, 400) == Colors::FURNITURE) &&
-                  (canvas.getPixel(550, 400) == Colors::FURNITURE) &&
-                  (canvas.getPixel(600, 450) == Colors::FURNITURE) &&
-                  (canvas.getPixel(600, 350) == Colors::FURNITURE);
-    rep.add("Midpoint Circle 4-pole symmetry", circOk);
+    // 2. Midpoint hinh tron
+    bangVe.xoaNen(BangMau::NEN_BANG_VE);
+    veHinhTronMidpoint(bangVe, 600, 400, 50, BangMau::NOI_THAT);
+    bool tronOk = (bangVe.layDiemAnh(650, 400) == BangMau::NOI_THAT) &&
+                  (bangVe.layDiemAnh(550, 400) == BangMau::NOI_THAT) &&
+                  (bangVe.layDiemAnh(600, 450) == BangMau::NOI_THAT) &&
+                  (bangVe.layDiemAnh(600, 350) == BangMau::NOI_THAT);
+    baoCao.them("Midpoint Hinh tron doi xung 4 cuc", tronOk);
 
-    // 3. Midpoint Ellipse
-    drawEllipseMidpoint(canvas, 800, 400, 60, 30, Colors::DOOR_ORANGE);
-    bool ellipOk = (canvas.getPixel(860, 400) == Colors::DOOR_ORANGE) &&
-                   (canvas.getPixel(740, 400) == Colors::DOOR_ORANGE) &&
-                   (canvas.getPixel(800, 430) == Colors::DOOR_ORANGE) &&
-                   (canvas.getPixel(800, 370) == Colors::DOOR_ORANGE);
-    rep.add("Midpoint Ellipse 4-pole symmetry", ellipOk);
+    // 3. Midpoint elip
+    veElipMidpoint(bangVe, 800, 400, 60, 30, BangMau::CUA_DI_CAM);
+    bool elipOk = (bangVe.layDiemAnh(860, 400) == BangMau::CUA_DI_CAM) &&
+                  (bangVe.layDiemAnh(740, 400) == BangMau::CUA_DI_CAM) &&
+                  (bangVe.layDiemAnh(800, 430) == BangMau::CUA_DI_CAM) &&
+                  (bangVe.layDiemAnh(800, 370) == BangMau::CUA_DI_CAM);
+    baoCao.them("Midpoint Elip doi xung 4 cuc", elipOk);
 
-    // 4. Flood Fill BFS large room (300x300)
-    canvas.clearCanvas(Colors::CANVAS_BG);
-    drawRectBresenham(canvas, 200, 200, 500, 500, 5, Colors::WALL_DEFAULT);
-    FillResult floodRes = floodFillQueue(canvas, 350, 350, Colors::ROOM_BLUE);
-    bool floodOk = (!floodRes.hitCanvasEdge) &&
-                   (floodRes.pixelsFilled > 80000) &&
-                   (canvas.getPixel(350, 350) == Colors::ROOM_BLUE) &&
-                   (canvas.getPixel(150, 150) == Colors::CANVAS_BG);
-    char floodBuf[96];
-    std::snprintf(floodBuf, sizeof(floodBuf), "Flood Fill BFS 300x300 (%d px)", floodRes.pixelsFilled);
-    rep.add(floodBuf, floodOk);
+    // 4. To mau loang BFS phong lon (300x300)
+    bangVe.xoaNen(BangMau::NEN_BANG_VE);
+    veHinhChuNhatBresenham(bangVe, 200, 200, 500, 500, 5, BangMau::TUONG_MAC_DINH);
+    KetQuaToMau kqLoang = toMauLoangHangDoi(bangVe, 350, 350, BangMau::PHONG_XANH_DUONG);
+    bool loangOk = (!kqLoang.chamBienBangVe) &&
+                   (kqLoang.soDiemAnhDaTo > 80000) &&
+                   (bangVe.layDiemAnh(350, 350) == BangMau::PHONG_XANH_DUONG) &&
+                   (bangVe.layDiemAnh(150, 150) == BangMau::NEN_BANG_VE);
+    char boDemLoang[96];
+    std::snprintf(boDemLoang, sizeof(boDemLoang), "To mau loang BFS 300x300 (%d px)", kqLoang.soDiemAnhDaTo);
+    baoCao.them(boDemLoang, loangOk);
 
-    // 5. Open boundary detection
-    canvas.clearCanvas(Colors::CANVAS_BG);
-    drawThickLineBresenham(canvas, 200, 200, 500, 200, 5, Colors::WALL_DEFAULT);
-    FillResult openRes = floodFillQueue(canvas, 350, 350, Colors::ROOM_CREAM);
-    rep.add("Flood Fill open-boundary detection", openRes.hitCanvasEdge);
+    // 5. Phat hien bien ho
+    bangVe.xoaNen(BangMau::NEN_BANG_VE);
+    veDoanThangDayBresenham(bangVe, 200, 200, 500, 200, 5, BangMau::TUONG_MAC_DINH);
+    KetQuaToMau kqBienHo = toMauLoangHangDoi(bangVe, 350, 350, BangMau::PHONG_VANG_KEM);
+    baoCao.them("To mau loang phat hien bien ho", kqBienHo.chamBienBangVe);
 
-    // 6. Boundary Fill DFS Stack
-    canvas.clearCanvas(Colors::CANVAS_BG);
-    drawRectBresenham(canvas, 600, 200, 760, 360, 5, Colors::WALL_DEFAULT);
-    FillResult bndRes = boundaryFillStack(canvas, 680, 280, Colors::ROOM_GREEN, Colors::WALL_DEFAULT);
-    bool bndOk = (!bndRes.hitCanvasEdge) && (bndRes.pixelsFilled > 20000) &&
-                 (canvas.getPixel(680, 280) == Colors::ROOM_GREEN);
-    char bndBuf[96];
-    std::snprintf(bndBuf, sizeof(bndBuf), "Boundary Fill DFS Stack (%d px)", bndRes.pixelsFilled);
-    rep.add(bndBuf, bndOk);
+    // 6. To mau bien DFS ngan xep
+    bangVe.xoaNen(BangMau::NEN_BANG_VE);
+    veHinhChuNhatBresenham(bangVe, 600, 200, 760, 360, 5, BangMau::TUONG_MAC_DINH);
+    KetQuaToMau kqBien = toMauBienNganXep(bangVe, 680, 280, BangMau::PHONG_XANH_LA, BangMau::TUONG_MAC_DINH);
+    bool bienOk = (!kqBien.chamBienBangVe) && (kqBien.soDiemAnhDaTo > 20000) &&
+                  (bangVe.layDiemAnh(680, 280) == BangMau::PHONG_XANH_LA);
+    char boDemBien[96];
+    std::snprintf(boDemBien, sizeof(boDemBien), "To mau bien DFS (%d px)", kqBien.soDiemAnhDaTo);
+    baoCao.them(boDemBien, bienOk);
 
-    return rep;
+    return baoCao;
 }
 
-TestReport runAllTestSuites() {
-    TestReport combined;
-    combined.suiteName = "All Test Suites (Transform + Clip/IO + QA)";
+BaoCaoKiemThu chayTatCaBoKiemThu() {
+    BaoCaoKiemThu tongHop;
+    tongHop.tenBo = "Tat ca bo kiem thu (Bien doi + Xen/Tep + QA)";
 
-    TestReport r1 = runTransformTestSuite();
-    TestReport r2 = runClipIOTestSuite();
-    TestReport r3 = runQAAllTestSuite();
+    BaoCaoKiemThu b1 = chayKiemThuBienDoi();
+    BaoCaoKiemThu b2 = chayKiemThuXenVaTep();
+    BaoCaoKiemThu b3 = chayKiemThuTongHopQA();
 
-    for (size_t i = 0; i < r1.items.size(); ++i) combined.add(r1.items[i].label, r1.items[i].passed);
-    for (size_t i = 0; i < r2.items.size(); ++i) combined.add(r2.items[i].label, r2.items[i].passed);
-    for (size_t i = 0; i < r3.items.size(); ++i) combined.add(r3.items[i].label, r3.items[i].passed);
+    for (size_t i = 0; i < b1.danhSach.size(); ++i) tongHop.them(b1.danhSach[i].ten, b1.danhSach[i].dat);
+    for (size_t i = 0; i < b2.danhSach.size(); ++i) tongHop.them(b2.danhSach[i].ten, b2.danhSach[i].dat);
+    for (size_t i = 0; i < b3.danhSach.size(); ++i) tongHop.them(b3.danhSach[i].ten, b3.danhSach[i].dat);
 
-    return combined;
+    return tongHop;
 }
 
-} // namespace fp2d
+} // namespace mb2d

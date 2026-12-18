@@ -4,48 +4,47 @@
 #include "types.h"
 #include <vector>
 
-namespace fp2d {
+namespace mb2d {
 
-class Canvas {
+class BangVe {
 public:
-    Canvas();
-    Canvas(int width, int height);
+    BangVe();
+    BangVe(int rong, int cao);
 
-    void init(int width, int height);
-    void resize(int width, int height);
+    void khoiTao(int rong, int cao);
+    void doiKichThuoc(int rong, int cao);
 
-    int getWidth() const { return m_width; }
-    int getHeight() const { return m_height; }
+    int layChieuRong() const { return m_rong; }
+    int layChieuCao() const { return m_cao; }
 
-    // Drawable canvas area (excludes Topbar and Bottom Toolbar)
-    Rect getCanvasRegion() const;
+    // Vung ve hop le (loai tru thanh tren va thanh duoi)
+    HinhChuNhat layVungVe() const;
 
-    bool isInsideWindow(int x, int y) const;
-    bool isInsideCanvasRegion(int x, int y) const;
+    bool namTrongCuaSo(int x, int y) const;
+    bool namTrongVungVe(int x, int y) const;
 
-    void clearCanvas(const Color& bgColor);
-    void setPixel(int x, int y, const Color& color);
-    void setPixelClipped(int x, int y, const Color& color);
-    Color getPixel(int x, int y) const;
+    void xoaNen(const MauSac& mauNen);
+    void datDiemAnh(int x, int y, const MauSac& mau);
+    void datDiemAnhCatVung(int x, int y, const MauSac& mau);
+    MauSac layDiemAnh(int x, int y) const;
 
-    void drawGrid(int gridSize, const Color& minorColor, const Color& majorColor,
-                  bool onlyOnBg = false, const Color& bgColor = Colors::CANVAS_BG);
-    void drawCrosshair(int cx, int cy, int halfSize, const Color& color);
-    void maskOutsideRect(const Rect& keepRect, const Color& bgColor);
+    void veLuoi(int buocLuoi, const MauSac& mauLuoiPhu, const MauSac& mauLuoiChinh,
+                bool chiTrenNen = false, const MauSac& mauNen = BangMau::NEN_BANG_VE);
+    void veDauThap(int tamX, int tamY, int banKinh, const MauSac& mau);
+    void cheNgoaiHinhChuNhat(const HinhChuNhat& vungGiu, const MauSac& mauNen);
 
-    // Flush the software PixelBuffer to OpenGL framebuffer via glDrawPixels
-    void render() const;
+    // Xuat bo dem diem anh ra man hinh OpenGL bang glDrawPixels
+    void hienThi() const;
 
-    // Direct access if needed by Fill/Raster algorithms
-    Pixel* data() { return m_buffer.empty() ? NULL : &m_buffer[0]; }
-    const Pixel* data() const { return m_buffer.empty() ? NULL : &m_buffer[0]; }
+    DiemAnh* duLieu() { return m_boDem.empty() ? NULL : &m_boDem[0]; }
+    const DiemAnh* duLieu() const { return m_boDem.empty() ? NULL : &m_boDem[0]; }
 
 private:
-    int m_width;
-    int m_height;
-    std::vector<Pixel> m_buffer; // Row-major, y=0 at bottom, x=0 at left
+    int m_rong;
+    int m_cao;
+    std::vector<DiemAnh> m_boDem; // Luu theo hang, y=0 o duoi, x=0 o trai
 };
 
-} // namespace fp2d
+} // namespace mb2d
 
 #endif // FLOORPLAN2D_CANVAS_H

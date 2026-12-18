@@ -4,41 +4,41 @@
 #include <stack>
 #include <utility>
 
-namespace fp2d {
+namespace mb2d {
 
-FillResult floodFillQueue(Canvas& canvas, int seedX, int seedY, const Color& fillColor) {
-    FillResult result;
-    if (!canvas.isInsideCanvasRegion(seedX, seedY)) {
-        return result;
+KetQuaToMau toMauLoangHangDoi(BangVe& bangVe, int hatX, int hatY, const MauSac& mauTo) {
+    KetQuaToMau ketQua;
+    if (!bangVe.namTrongVungVe(hatX, hatY)) {
+        return ketQua;
     }
 
-    Color targetColor = canvas.getPixel(seedX, seedY);
-    if (targetColor == fillColor) {
-        return result;
+    MauSac mauDich = bangVe.layDiemAnh(hatX, hatY);
+    if (mauDich == mauTo) {
+        return ketQua;
     }
 
-    Rect region = canvas.getCanvasRegion();
-    int minX = region.x;
-    int maxX = region.x + region.w - 1;
-    int minY = region.y;
-    int maxY = region.y + region.h - 1;
+    HinhChuNhat vung = bangVe.layVungVe();
+    int minX = vung.x;
+    int maxX = vung.x + vung.rong - 1;
+    int minY = vung.y;
+    int maxY = vung.y + vung.cao - 1;
 
-    std::queue<std::pair<int, int> > q;
-    canvas.setPixel(seedX, seedY, fillColor);
-    q.push(std::make_pair(seedX, seedY));
-    ++result.pixelsFilled;
+    std::queue<std::pair<int, int> > hangDoi;
+    bangVe.datDiemAnh(hatX, hatY, mauTo);
+    hangDoi.push(std::make_pair(hatX, hatY));
+    ++ketQua.soDiemAnhDaTo;
 
     const int dx[4] = { 1, -1, 0, 0 };
     const int dy[4] = { 0, 0, 1, -1 };
 
-    while (!q.empty()) {
-        std::pair<int, int> cur = q.front();
-        q.pop();
+    while (!hangDoi.empty()) {
+        std::pair<int, int> hienTai = hangDoi.front();
+        hangDoi.pop();
 
-        int cx = cur.first;
-        int cy = cur.second;
+        int cx = hienTai.first;
+        int cy = hienTai.second;
         if (cx == minX || cx == maxX || cy == minY || cy == maxY) {
-            result.hitCanvasEdge = true;
+            ketQua.chamBienBangVe = true;
         }
 
         for (int i = 0; i < 4; ++i) {
@@ -47,51 +47,51 @@ FillResult floodFillQueue(Canvas& canvas, int seedX, int seedY, const Color& fil
             if (nx < minX || nx > maxX || ny < minY || ny > maxY) {
                 continue;
             }
-            if (canvas.getPixel(nx, ny) == targetColor) {
-                canvas.setPixel(nx, ny, fillColor);
-                q.push(std::make_pair(nx, ny));
-                ++result.pixelsFilled;
+            if (bangVe.layDiemAnh(nx, ny) == mauDich) {
+                bangVe.datDiemAnh(nx, ny, mauTo);
+                hangDoi.push(std::make_pair(nx, ny));
+                ++ketQua.soDiemAnhDaTo;
             }
         }
     }
 
-    return result;
+    return ketQua;
 }
 
-FillResult boundaryFillStack(Canvas& canvas, int seedX, int seedY,
-                             const Color& fillColor, const Color& boundaryColor) {
-    FillResult result;
-    if (!canvas.isInsideCanvasRegion(seedX, seedY)) {
-        return result;
+KetQuaToMau toMauBienNganXep(BangVe& bangVe, int hatX, int hatY,
+                             const MauSac& mauTo, const MauSac& mauBien) {
+    KetQuaToMau ketQua;
+    if (!bangVe.namTrongVungVe(hatX, hatY)) {
+        return ketQua;
     }
 
-    Color startColor = canvas.getPixel(seedX, seedY);
-    if (startColor == boundaryColor || startColor == fillColor) {
-        return result;
+    MauSac mauBanDau = bangVe.layDiemAnh(hatX, hatY);
+    if (mauBanDau == mauBien || mauBanDau == mauTo) {
+        return ketQua;
     }
 
-    Rect region = canvas.getCanvasRegion();
-    int minX = region.x;
-    int maxX = region.x + region.w - 1;
-    int minY = region.y;
-    int maxY = region.y + region.h - 1;
+    HinhChuNhat vung = bangVe.layVungVe();
+    int minX = vung.x;
+    int maxX = vung.x + vung.rong - 1;
+    int minY = vung.y;
+    int maxY = vung.y + vung.cao - 1;
 
-    std::stack<std::pair<int, int> > st;
-    canvas.setPixel(seedX, seedY, fillColor);
-    st.push(std::make_pair(seedX, seedY));
-    ++result.pixelsFilled;
+    std::stack<std::pair<int, int> > nganXep;
+    bangVe.datDiemAnh(hatX, hatY, mauTo);
+    nganXep.push(std::make_pair(hatX, hatY));
+    ++ketQua.soDiemAnhDaTo;
 
     const int dx[4] = { 1, -1, 0, 0 };
     const int dy[4] = { 0, 0, 1, -1 };
 
-    while (!st.empty()) {
-        std::pair<int, int> cur = st.top();
-        st.pop();
+    while (!nganXep.empty()) {
+        std::pair<int, int> hienTai = nganXep.top();
+        nganXep.pop();
 
-        int cx = cur.first;
-        int cy = cur.second;
+        int cx = hienTai.first;
+        int cy = hienTai.second;
         if (cx == minX || cx == maxX || cy == minY || cy == maxY) {
-            result.hitCanvasEdge = true;
+            ketQua.chamBienBangVe = true;
         }
 
         for (int i = 0; i < 4; ++i) {
@@ -100,16 +100,16 @@ FillResult boundaryFillStack(Canvas& canvas, int seedX, int seedY,
             if (nx < minX || nx > maxX || ny < minY || ny > maxY) {
                 continue;
             }
-            Color c = canvas.getPixel(nx, ny);
-            if (c != boundaryColor && c != fillColor) {
-                canvas.setPixel(nx, ny, fillColor);
-                st.push(std::make_pair(nx, ny));
-                ++result.pixelsFilled;
+            MauSac mau = bangVe.layDiemAnh(nx, ny);
+            if (mau != mauBien && mau != mauTo) {
+                bangVe.datDiemAnh(nx, ny, mauTo);
+                nganXep.push(std::make_pair(nx, ny));
+                ++ketQua.soDiemAnhDaTo;
             }
         }
     }
 
-    return result;
+    return ketQua;
 }
 
-} // namespace fp2d
+} // namespace mb2d

@@ -2,95 +2,92 @@
 
 #include <cmath>
 
-namespace fp2d {
+namespace mb2d {
 
-int computeOutCode(double x, double y, const ClipWindow& win) {
-    int code = CS_INSIDE;
-    if (x < static_cast<double>(win.xmin)) {
-        code |= CS_LEFT;
-    } else if (x > static_cast<double>(win.xmax)) {
-        code |= CS_RIGHT;
+int tinhMaVung(double x, double y, const KhungXen& khung) {
+    int ma = MA_TRONG;
+    if (x < static_cast<double>(khung.xMin)) {
+        ma |= MA_TRAI;
+    } else if (x > static_cast<double>(khung.xMax)) {
+        ma |= MA_PHAI;
     }
-    if (y < static_cast<double>(win.ymin)) {
-        code |= CS_BOTTOM;
-    } else if (y > static_cast<double>(win.ymax)) {
-        code |= CS_TOP;
+    if (y < static_cast<double>(khung.yMin)) {
+        ma |= MA_DUOI;
+    } else if (y > static_cast<double>(khung.yMax)) {
+        ma |= MA_TREN;
     }
-    return code;
+    return ma;
 }
 
-bool clipCohenSutherland(double x1, double y1, double x2, double y2,
-                         const ClipWindow& win,
-                         double& cx1, double& cy1, double& cx2, double& cy2) {
-    double xmin = static_cast<double>(win.xmin);
-    double xmax = static_cast<double>(win.xmax);
-    double ymin = static_cast<double>(win.ymin);
-    double ymax = static_cast<double>(win.ymax);
+bool xenCohenSutherland(double x1, double y1, double x2, double y2,
+                        const KhungXen& khung,
+                        double& xq1, double& yq1, double& xq2, double& yq2) {
+    double xMin = static_cast<double>(khung.xMin);
+    double xMax = static_cast<double>(khung.xMax);
+    double yMin = static_cast<double>(khung.yMin);
+    double yMax = static_cast<double>(khung.yMax);
 
-    int outcode1 = computeOutCode(x1, y1, win);
-    int outcode2 = computeOutCode(x2, y2, win);
-    bool accept = false;
+    int ma1 = tinhMaVung(x1, y1, khung);
+    int ma2 = tinhMaVung(x2, y2, khung);
+    bool chapNhan = false;
 
     while (true) {
-        if ((outcode1 | outcode2) == 0) {
-            // Both endpoints inside -> trivial accept
-            accept = true;
+        if ((ma1 | ma2) == 0) {
+            chapNhan = true;
             break;
-        } else if ((outcode1 & outcode2) != 0) {
-            // Both endpoints share an outside region -> trivial reject
+        } else if ((ma1 & ma2) != 0) {
             break;
         } else {
-            // At least one endpoint is outside; pick it
-            int outcodeOut = (outcode1 != 0) ? outcode1 : outcode2;
+            int maNgoai = (ma1 != 0) ? ma1 : ma2;
             double x = 0.0;
             double y = 0.0;
             double dx = x2 - x1;
             double dy = y2 - y1;
 
-            if (outcodeOut & CS_TOP) {
-                x = (std::fabs(dy) > 1e-9) ? (x1 + dx * (ymax - y1) / dy) : x1;
-                y = ymax;
-            } else if (outcodeOut & CS_BOTTOM) {
-                x = (std::fabs(dy) > 1e-9) ? (x1 + dx * (ymin - y1) / dy) : x1;
-                y = ymin;
-            } else if (outcodeOut & CS_RIGHT) {
-                y = (std::fabs(dx) > 1e-9) ? (y1 + dy * (xmax - x1) / dx) : y1;
-                x = xmax;
-            } else if (outcodeOut & CS_LEFT) {
-                y = (std::fabs(dx) > 1e-9) ? (y1 + dy * (xmin - x1) / dx) : y1;
-                x = xmin;
+            if (maNgoai & MA_TREN) {
+                x = (std::fabs(dy) > 1e-9) ? (x1 + dx * (yMax - y1) / dy) : x1;
+                y = yMax;
+            } else if (maNgoai & MA_DUOI) {
+                x = (std::fabs(dy) > 1e-9) ? (x1 + dx * (yMin - y1) / dy) : x1;
+                y = yMin;
+            } else if (maNgoai & MA_PHAI) {
+                y = (std::fabs(dx) > 1e-9) ? (y1 + dy * (xMax - x1) / dx) : y1;
+                x = xMax;
+            } else if (maNgoai & MA_TRAI) {
+                y = (std::fabs(dx) > 1e-9) ? (y1 + dy * (xMin - x1) / dx) : y1;
+                x = xMin;
             }
 
-            if (outcodeOut == outcode1) {
+            if (maNgoai == ma1) {
                 x1 = x;
                 y1 = y;
-                outcode1 = computeOutCode(x1, y1, win);
+                ma1 = tinhMaVung(x1, y1, khung);
             } else {
                 x2 = x;
                 y2 = y;
-                outcode2 = computeOutCode(x2, y2, win);
+                ma2 = tinhMaVung(x2, y2, khung);
             }
         }
     }
 
-    if (accept) {
-        cx1 = x1;
-        cy1 = y1;
-        cx2 = x2;
-        cy2 = y2;
+    if (chapNhan) {
+        xq1 = x1;
+        yq1 = y1;
+        xq2 = x2;
+        yq2 = y2;
     }
-    return accept;
+    return chapNhan;
 }
 
-bool clipCohenSutherland(const Point2D& p1, const Point2D& p2,
-                         const ClipWindow& win,
-                         Point2D& outP1, Point2D& outP2) {
-    return clipCohenSutherland(p1.x, p1.y, p2.x, p2.y, win,
-                               outP1.x, outP1.y, outP2.x, outP2.y);
+bool xenCohenSutherland(const Diem2D& d1, const Diem2D& d2,
+                        const KhungXen& khung,
+                        Diem2D& d1SauXen, Diem2D& d2SauXen) {
+    return xenCohenSutherland(d1.x, d1.y, d2.x, d2.y, khung,
+                              d1SauXen.x, d1SauXen.y, d2SauXen.x, d2SauXen.y);
 }
 
-bool isPointInClipWindow(double x, double y, const ClipWindow& win) {
-    return computeOutCode(x, y, win) == CS_INSIDE;
+bool diemNamTrongKhungXen(double x, double y, const KhungXen& khung) {
+    return tinhMaVung(x, y, khung) == MA_TRONG;
 }
 
-} // namespace fp2d
+} // namespace mb2d

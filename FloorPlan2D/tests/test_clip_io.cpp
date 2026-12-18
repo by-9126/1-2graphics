@@ -4,68 +4,62 @@
 #include <cmath>
 #include <cstdio>
 
-using namespace fp2d;
+using namespace mb2d;
 
-static bool approx(double a, double b, double eps = 1e-5) {
-    return std::fabs(a - b) <= eps;
+static bool xapXi(double a, double b, double saiSo = 1e-5) {
+    return std::fabs(a - b) <= saiSo;
 }
 
 int main() {
-    bool ok = true;
-    std::printf("=== Day 6: Cohen-Sutherland + Undo/Redo + Save/Load Tests ===\n");
+    bool datHet = true;
+    std::printf("=== Kiem Thu Cohen-Sutherland + Lich Su + Luu/Tai ===\n");
 
-    // 1. Cohen-Sutherland Clipping Tests
-    ClipWindow cw;
-    cw.enabled = true;
-    cw.xmin = 100; cw.ymin = 100; cw.xmax = 300; cw.ymax = 300;
+    KhungXen khung;
+    khung.dangBat = true;
+    khung.xMin = 100; khung.yMin = 100; khung.xMax = 300; khung.yMax = 300;
 
-    Point2D c1, c2;
-    // Fully inside
-    bool vis1 = clipCohenSutherland(Point2D(150, 150), Point2D(250, 250), cw, c1, c2);
-    ok &= vis1 && approx(c1.x, 150) && approx(c2.x, 250);
-    std::printf("[%s] Clip fully inside\n", vis1 ? "PASS" : "FAIL");
+    Diem2D c1, c2;
+    bool thay1 = xenCohenSutherland(Diem2D(150, 150), Diem2D(250, 250), khung, c1, c2);
+    datHet &= thay1 && xapXi(c1.x, 150) && xapXi(c2.x, 250);
+    std::printf("[%s] Xen nam trong khung\n", thay1 ? "PASS" : "FAIL");
 
-    // Fully outside
-    bool vis2 = clipCohenSutherland(Point2D(10, 10), Point2D(50, 50), cw, c1, c2);
-    ok &= (!vis2);
-    std::printf("[%s] Clip trivial reject\n", !vis2 ? "PASS" : "FAIL");
+    bool thay2 = xenCohenSutherland(Diem2D(10, 10), Diem2D(50, 50), khung, c1, c2);
+    datHet &= (!thay2);
+    std::printf("[%s] Xen loai bo ngoai khung\n", !thay2 ? "PASS" : "FAIL");
 
-    // Diagonal crossing both left and right edges: (0, 200) -> (400, 200)
-    bool vis3 = clipCohenSutherland(Point2D(0, 200), Point2D(400, 200), cw, c1, c2);
-    bool pass3 = vis3 && approx(c1.x, 100) && approx(c1.y, 200) && approx(c2.x, 300) && approx(c2.y, 200);
-    ok &= pass3;
-    std::printf("[%s] Clip horizontal crossing -> (%.1f,%.1f)-(%.1f,%.1f)\n",
-                pass3 ? "PASS" : "FAIL", c1.x, c1.y, c2.x, c2.y);
+    bool thay3 = xenCohenSutherland(Diem2D(0, 200), Diem2D(400, 200), khung, c1, c2);
+    bool dat3 = thay3 && xapXi(c1.x, 100) && xapXi(c1.y, 200) && xapXi(c2.x, 300) && xapXi(c2.y, 200);
+    datHet &= dat3;
+    std::printf("[%s] Xen cat ngang -> (%.1f,%.1f)-(%.1f,%.1f)\n",
+                dat3 ? "PASS" : "FAIL", c1.x, c1.y, c2.x, c2.y);
 
-    // 2. HistoryManager Undo/Redo
-    AppState st;
-    HistoryManager hist(20);
-    st.walls.push_back(Wall(1, Point2D(100, 100), Point2D(200, 100), 6));
-    hist.pushSnapshot(st);
-    st.walls.push_back(Wall(2, Point2D(200, 100), Point2D(200, 200), 6));
+    TrangThaiUngDung trangThai;
+    QuanLyLichSu lichSu(20);
+    trangThai.dsTuong.push_back(Tuong(1, Diem2D(100, 100), Diem2D(200, 100), 6));
+    lichSu.luuBanSao(trangThai);
+    trangThai.dsTuong.push_back(Tuong(2, Diem2D(200, 100), Diem2D(200, 200), 6));
 
-    bool undoOk = hist.undo(st) && st.walls.size() == 1;
-    bool redoOk = hist.redo(st) && st.walls.size() == 2;
-    ok &= undoOk && redoOk;
-    std::printf("[%s] HistoryManager Undo/Redo\n", (undoOk && redoOk) ? "PASS" : "FAIL");
+    bool hoanTacOk = lichSu.hoanTac(trangThai) && trangThai.dsTuong.size() == 1;
+    bool lamLaiOk  = lichSu.lamLai(trangThai) && trangThai.dsTuong.size() == 2;
+    datHet &= hoanTacOk && lamLaiOk;
+    std::printf("[%s] QuanLyLichSu Hoan tac / Lam lai\n", (hoanTacOk && lamLaiOk) ? "PASS" : "FAIL");
 
-    // 3. Save / Load Round-trip
-    st.roomLabels.push_back(RoomLabel(10, "Living Room", Point2D(150, 150)));
-    st.roomSeeds.push_back(RoomSeed(11, 150, 150, Colors::ROOM_BLUE));
-    const char* tmpPath = "build/test_roundtrip.txt";
-    bool saved = saveFloorPlan(tmpPath, st);
+    trangThai.dsNhanPhong.push_back(NhanPhong(10, "Living Room", Diem2D(150, 150)));
+    trangThai.dsHatGiongPhong.push_back(HatGiongPhong(11, 150, 150, BangMau::PHONG_XANH_DUONG));
+    const char* tepTam = "build/test_roundtrip.txt";
+    bool daLuu = luuMatBang(tepTam, trangThai);
 
-    AppState loaded;
-    bool got = loadFloorPlan(tmpPath, loaded);
-    bool ioOk = saved && got &&
-                loaded.walls.size() == 2 &&
-                loaded.roomLabels.size() == 1 &&
-                loaded.roomLabels[0].text == "Living Room" &&
-                loaded.roomSeeds.size() == 1 &&
-                loaded.roomSeeds[0].fillColor == Colors::ROOM_BLUE;
-    ok &= ioOk;
-    std::printf("[%s] Save/Load round-trip (including multi-word RoomLabel)\n", ioOk ? "PASS" : "FAIL");
+    TrangThaiUngDung daTai;
+    bool taiOk = taiMatBang(tepTam, daTai);
+    bool tepOk = daLuu && taiOk &&
+                 daTai.dsTuong.size() == 2 &&
+                 daTai.dsNhanPhong.size() == 1 &&
+                 daTai.dsNhanPhong[0].noiDung == "Living Room" &&
+                 daTai.dsHatGiongPhong.size() == 1 &&
+                 daTai.dsHatGiongPhong[0].mauTo == BangMau::PHONG_XANH_DUONG;
+    datHet &= tepOk;
+    std::printf("[%s] Luu/Tai mat bang (bao toan nhan nhieu tu)\n", tepOk ? "PASS" : "FAIL");
 
-    std::printf("Result: %s\n", ok ? "ALL TESTS PASSED" : "FAILED");
-    return ok ? 0 : 1;
+    std::printf("Ket qua: %s\n", datHet ? "TAT CA DAT" : "CO LOI");
+    return datHet ? 0 : 1;
 }
