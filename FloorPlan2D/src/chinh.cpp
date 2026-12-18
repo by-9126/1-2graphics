@@ -1,12 +1,12 @@
-#include "types.h"
-#include "canvas.h"
-#include "ui.h"
-#include "algo_draw.h"
-#include "algo_transform.h"
-#include "algo_fill.h"
-#include "algo_clip.h"
-#include "io_manager.h"
-#include "test_runner.h"
+#include "kieu_du_lieu.h"
+#include "bang_ve.h"
+#include "giao_dien.h"
+#include "thuat_toan_ve.h"
+#include "thuat_toan_bien_doi.h"
+#include "thuat_toan_to_mau.h"
+#include "thuat_toan_xen.h"
+#include "quan_ly_tep_lich_su.h"
+#include "trinh_kiem_thu.h"
 
 #include <GL/glut.h>
 #include <algorithm>

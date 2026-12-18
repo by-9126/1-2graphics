@@ -1,7 +1,7 @@
 #ifndef FLOORPLAN2D_CANVAS_H
 #define FLOORPLAN2D_CANVAS_H
 
-#include "types.h"
+#include "kieu_du_lieu.h"
 #include <vector>
 
 namespace mb2d {

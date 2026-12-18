@@ -1,4 +1,4 @@
-#include "algo_clip.h"
+#include "thuat_toan_xen.h"
 
 #include <cmath>
 

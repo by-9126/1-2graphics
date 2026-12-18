@@ -1,9 +1,9 @@
-#include "../src/canvas.h"
-#include "../src/algo_draw.h"
-#include "../src/algo_fill.h"
-#include "../src/algo_clip.h"
-#include "../src/algo_transform.h"
-#include "../src/io_manager.h"
+#include "../src/bang_ve.h"
+#include "../src/thuat_toan_ve.h"
+#include "../src/thuat_toan_to_mau.h"
+#include "../src/thuat_toan_xen.h"
+#include "../src/thuat_toan_bien_doi.h"
+#include "../src/quan_ly_tep_lich_su.h"
 
 #include <cmath>
 #include <cstdio>

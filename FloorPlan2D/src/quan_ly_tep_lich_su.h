@@ -1,7 +1,7 @@
 #ifndef FLOORPLAN2D_IO_MANAGER_H
 #define FLOORPLAN2D_IO_MANAGER_H
 
-#include "types.h"
+#include "kieu_du_lieu.h"
 #include <string>
 #include <vector>
 

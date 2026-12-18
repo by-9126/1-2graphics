@@ -1,8 +1,8 @@
 #ifndef FLOORPLAN2D_ALGO_DRAW_H
 #define FLOORPLAN2D_ALGO_DRAW_H
 
-#include "canvas.h"
-#include "types.h"
+#include "bang_ve.h"
+#include "kieu_du_lieu.h"
 
 namespace mb2d {
 

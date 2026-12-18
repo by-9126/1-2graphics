@@ -1,7 +1,7 @@
 #ifndef FLOORPLAN2D_ALGO_TRANSFORM_H
 #define FLOORPLAN2D_ALGO_TRANSFORM_H
 
-#include "types.h"
+#include "kieu_du_lieu.h"
 #include <vector>
 
 namespace mb2d {

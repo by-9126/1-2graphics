@@ -1,4 +1,4 @@
-#include "ui.h"
+#include "giao_dien.h"
 
 #include <GL/glut.h>
 #include <cstdio>

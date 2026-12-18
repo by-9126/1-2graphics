@@ -1,13 +1,14 @@
 CXX ?= g++
-CXXFLAGS = -std=c++11 -Wall -Wextra -DFREEGLUT_STATIC
+CXXFLAGS = -std=c++11 -O2 -Wall -Wextra -DFREEGLUT_STATIC
 LDFLAGS  = -lfreeglut_static -lopengl32 -lglu32 -lwinmm -lgdi32
 
-SRCS = src/main.cpp src/canvas.cpp src/ui.cpp src/algo_draw.cpp src/algo_transform.cpp src/algo_fill.cpp src/algo_clip.cpp src/io_manager.cpp src/test_runner.cpp
+SRCS = src/chinh.cpp src/bang_ve.cpp src/giao_dien.cpp src/thuat_toan_ve.cpp src/thuat_toan_bien_doi.cpp src/thuat_toan_to_mau.cpp src/thuat_toan_xen.cpp src/quan_ly_tep_lich_su.cpp src/trinh_kiem_thu.cpp
+HDRS = src/kieu_du_lieu.h src/bang_ve.h src/giao_dien.h src/thuat_toan_ve.h src/thuat_toan_bien_doi.h src/thuat_toan_to_mau.h src/thuat_toan_xen.h src/quan_ly_tep_lich_su.h src/trinh_kiem_thu.h
 TARGET = build/FloorPlan2D.exe
 
 all: $(TARGET)
 
-$(TARGET): $(SRCS) src/types.h src/canvas.h src/ui.h src/algo_draw.h src/algo_transform.h src/algo_fill.h src/algo_clip.h src/io_manager.h src/test_runner.h
+$(TARGET): $(SRCS) $(HDRS)
 	@if not exist build mkdir build
 	$(CXX) $(CXXFLAGS) $(SRCS) -o $(TARGET) $(LDFLAGS)
 

@@ -1,8 +1,8 @@
 #ifndef FLOORPLAN2D_UI_H
 #define FLOORPLAN2D_UI_H
 
-#include "types.h"
-#include "test_runner.h"
+#include "kieu_du_lieu.h"
+#include "trinh_kiem_thu.h"
 #include <string>
 #include <vector>
 

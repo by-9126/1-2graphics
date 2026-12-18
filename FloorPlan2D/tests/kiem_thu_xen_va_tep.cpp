@@ -1,5 +1,5 @@
-#include "../src/algo_clip.h"
-#include "../src/io_manager.h"
+#include "../src/thuat_toan_xen.h"
+#include "../src/quan_ly_tep_lich_su.h"
 
 #include <cmath>
 #include <cstdio>

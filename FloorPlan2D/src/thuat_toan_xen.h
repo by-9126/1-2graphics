@@ -1,7 +1,7 @@
 #ifndef FLOORPLAN2D_ALGO_CLIP_H
 #define FLOORPLAN2D_ALGO_CLIP_H
 
-#include "types.h"
+#include "kieu_du_lieu.h"
 
 namespace mb2d {
 

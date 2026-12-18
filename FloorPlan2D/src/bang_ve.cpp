@@ -1,4 +1,4 @@
-#include "canvas.h"
+#include "bang_ve.h"
 
 #include <GL/glut.h>
 #include <algorithm>

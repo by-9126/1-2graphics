@@ -21,6 +21,5 @@ make
 ```
 
 ## Cấu trúc thư mục
-- `src/`: Mã nguồn C++ (`main.cpp`, `types.h`, `canvas.*`, `algo_draw.*`, `algo_clip.*`, `algo_fill.*`, `algo_transform.*`, `ui.*`, `io_manager.*`)
-- `tests/`: 3 bộ kiểm thử tự động (`test_transform.cpp`, `test_clip_io.cpp`, `test_qa_all.cpp` — 20/20 test PASS)
-- `docs/BaoCao_GiuaKi.md`: Báo cáo giữa kì đầy đủ + kịch bản demo thuyết trình cho 3 thành viên
+- `src/`: Mã nguồn C++ (`chinh.cpp`, `kieu_du_lieu.h`, `bang_ve.*`, `thuat_toan_ve.*`, `thuat_toan_xen.*`, `thuat_toan_to_mau.*`, `thuat_toan_bien_doi.*`, `giao_dien.*`, `quan_ly_tep_lich_su.*`, `trinh_kiem_thu.*`)
+- `tests/`: 3 bộ kiểm thử tự động (`kiem_thu_bien_doi.cpp`, `kiem_thu_xen_va_tep.cpp`, `kiem_thu_tong_hop.cpp` — 20/20 test PASS)
